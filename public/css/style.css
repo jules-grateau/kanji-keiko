@@ -350,10 +350,9 @@ body:not(.tablet) .brush-cursor { display: none; }
 
 /* ============================================================
    Mode tablette graphique (js/tablet.js) : plein écran, trois colonnes.
-   Consigne + réponse | grand carré de dessin (toute la hauteur) | zone d'action géante.
-   Avec une tablette sans écran, on ne vise pas : toute la colonne de droite est le bouton
-   (Vérifier, puis Raté en haut / Juste en bas, puis Suivant). Il suffit d'aller au bord droit.
-   Le carré fait la hauteur de l'écran moins la barre du haut (≈ 66px),
+   Consigne + réponse | grand carré de dessin, avec en dessous de gros boutons aussi larges que lui | (vide).
+   La colonne de droite reste vide pour que le carré soit au centre de l'écran, donc de la tablette.
+   Le carré fait la hauteur de l'écran moins la barre du haut (≈ 66px) et les boutons (96px),
    sans manger les deux colonnes (au moins 250px chacune).
    ============================================================ */
 body.tablet { overflow: hidden; }
@@ -370,22 +369,23 @@ body.tablet .top { font-size: 14px; }
 body.tablet .prog { margin-bottom: 12px; }
 body.tablet kbd { display: none; }   /* pas de clavier sous la main */
 body.tablet #card {
-  --pad: min(calc(100dvh - 66px), calc(100vw - 600px));
-  height: var(--pad);
+  --pad: min(calc(100dvh - 66px - 96px), calc(100vw - 600px));
+  height: calc(var(--pad) + 96px);
   margin: 0;
   padding: 0;
   border: 0;
   background: none;
   display: grid;
   grid-template-columns: minmax(250px, 1fr) var(--pad) minmax(250px, 1fr);
-  grid-template-rows: auto auto auto 1fr auto;
+  grid-template-rows: auto auto auto 1fr auto auto 96px;
   column-gap: 24px;
   align-items: start;
 }
 body.tablet #card .card-play,
 body.tablet #card .workspace { display: contents; }
 
-/* Colonne de gauche : consigne, puis (après Vérifier) l'ordre des traits et le kanji, puis le verdict */
+/* Colonne de gauche : consigne, puis (après Vérifier) l'ordre animé en grand, trait par trait, et le verdict.
+   Le carré « Kanji » fini est caché : le carré de dessin montre déjà le kanji (rouge ou gris). */
 body.tablet #card > .meta { grid-area: 1 / 1; }
 body.tablet #card > .mean { grid-area: 2 / 1; font-size: 30px; }
 body.tablet #card > .readings { grid-area: 3 / 1; }
@@ -395,22 +395,29 @@ body.tablet #card .answer-col {
   min-height: 0;
   margin-top: 10px;
   container-type: size;   /* les carrés se règlent sur la place restante */
+  justify-content: flex-end;   /* l'ordre animé juste au-dessus de « Trait par trait » */
 }
-body.tablet #card .answer-col .square { flex: none; width: min(100cqw, calc((100cqh - 8px) / 2)); aspect-ratio: 1; }
-body.tablet #card .verdict { grid-area: 5 / 1; text-align: left; min-height: 3.1em; margin: 8px 0 0; }
+body.tablet #card .answer-col .square { flex: none; width: min(100cqw, 100cqh); aspect-ratio: 1; }
+body.tablet #card .answer-col .square:not(.replay) { display: none; }
+body.tablet #card #result { grid-area: 5 / 1; }
+body.tablet #card #result .lab { text-align: left; }
+body.tablet #card #result .steps { justify-content: flex-start; }
+body.tablet #card #result .step svg { width: 48px; height: 48px; }   /* plus de vignettes par ligne : l'ordre animé garde de la place */
+body.tablet #card #explain { display: none; }   /* « Décortiquer » : en sortant du plein écran */
+body.tablet #card .verdict { grid-area: 6 / 1; text-align: left; min-height: 3.1em; margin: 8px 0 0; }
 
 /* Carré de dessin ; ↶ et ✕ dans son coin, en grand */
-body.tablet #card .pad { grid-area: 1 / 2 / 6 / 3; width: var(--pad); height: var(--pad); overflow: hidden; }
+body.tablet #card .pad { grid-area: 1 / 2 / 7 / 3; width: var(--pad); height: var(--pad); overflow: hidden; }
 body.tablet #card .pad canvas { cursor: none; }
 body.tablet #card .pad-tools { top: 12px; right: 12px; gap: 12px; }
 body.tablet #card .pad-tools button { width: 64px; height: 64px; font-size: 28px; }
 
-/* Colonne de droite : un seul bouton sur toute la hauteur, ou deux moitiés (Raté / Juste).
-   La zone survolée par le stylet s'éclaire : on voit où on va taper sans regarder sa main. */
+/* Sous le carré : un bouton sur toute sa largeur, ou deux (Raté | Juste), hauts pour le stylet.
+   Le bouton survolé s'éclaire : on voit où on va taper sans regarder sa main. */
 body.tablet #card .actions {
-  grid-area: 1 / 3 / 6 / 4;
+  grid-area: 7 / 2;
   align-self: stretch;
-  flex-direction: column;
+  padding-top: 12px;
   gap: 12px;
 }
 body.tablet #card .actions button {
@@ -420,7 +427,7 @@ body.tablet #card .actions button {
   border-radius: 16px;
   background: var(--card);
   color: var(--ink);
-  font-size: 30px;
+  font-size: 24px;
   font-weight: 700;
   transition: background .12s, border-color .12s;
 }
@@ -430,8 +437,7 @@ body.tablet #card .grade .n:hover { background: color-mix(in srgb, var(--red) 18
 body.tablet #card .grade .y { border-color: var(--ok); color: var(--ok); }
 body.tablet #card .grade .y:hover { background: color-mix(in srgb, var(--ok) 18%, var(--card)); }
 
-/* Ici on vient écrire : « Trait par trait », « Décortiquer » et les sources reviennent en sortant (Échap). */
-body.tablet #result,
+/* Les sources reviennent en sortant du plein écran (Échap). */
 body.tablet .card-sources { display: none; }
 
 /* ============================================================
