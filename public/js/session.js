@@ -23,6 +23,7 @@ function startSession(mode, extraNew = 0) {
   session = {
     mode,
     queue: [...queue],
+    total: queue.length,   // kanji de la séance (un kanji remplacé après « Je le maîtrise » cède sa place)
     fresh: new Set(mode === "learn" ? queue : []),   // nouveaux kanji : leur 1re réponse compte pour l'objectif
     toDiscover: new Set(mode === "learn" ? queue : []),   // pas encore présentés : leur prochaine carte est une découverte
     discovering: false,   // carte affichée = découverte ?
@@ -77,26 +78,26 @@ function nextCard() {
 
   $("back").disabled = !session.history.length;
 
-  // Cartes restantes : la file, plus les cartes à venir des nouveaux kanji
-  // (pas encore présenté : 1er essai + test ; au 1er essai : le test).
-  const left = session.queue.length + 1 + 2 * session.toDiscover.size + session.warmup.size;
-  $("count").textContent = left + " à faire";
-  $("pbar").style.width = (session.done / (session.done + left) * 100) + "%";
+  // Progression en kanji : un kanji est fini quand il n'a plus de carte dans la séance
+  // (la file contient déjà le kanji à refaire).
+  const finished = session.total - new Set([session.current, ...session.queue]).size;
+  $("count").textContent = finished + " / " + session.total + " kanji";
+  $("pbar").style.width = (finished / session.total * 100) + "%";
 
   setHidden("phase", !session.discovering && !session.warming);
   $("phase").textContent = session.discovering ? "Découverte" : "1er essai";
   if (session.discovering) showDiscovery(k.char);
 }
 
-// Carte « Découverte » : tout est montré d'emblée (tracé animé, kanji fini, trait par trait, décorticage),
-// avec le guide trait par trait dans la zone de dessin (pad.js). On le repasse COPY_PASSES fois (« Encore » efface
-// et passe au suivant), pour prendre le geste. Rien à juger.
+// Carte « Découverte » : le guide trait par trait dans la zone de dessin (pad.js) montre l'ordre et le sens,
+// donc pas de colonne « Ordre / Kanji » à côté (le carré reste centré) ;
+// trait par trait et décorticage en dessous. On le repasse COPY_PASSES fois (« Encore » efface et passe
+// au suivant), pour prendre le geste. Rien à juger.
 function showDiscovery(char) {
   setHidden("readings", false);
   setHidden("checkrow", true);
   setHidden("result", false);
   setHidden("nextrow", false);
-  $("workspace").classList.add("revealed");
   renderStrokes(char);
   showStrokeGuide(char);
   renderExplanation(char);
