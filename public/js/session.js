@@ -14,9 +14,10 @@ function showScreen(id) {
 // Deux sortes de séances, séparées : « review » (révisions dues) et « learn » (nouveaux kanji).
 // extraNew : nouveaux kanji en plus de l'objectif (bouton « + 5 en plus »).
 //
-// Apprendre : chaque nouveau kanji est d'abord présenté (carte « Découverte », rien à juger), puis
-// écrit de tête DISCOVER_GAP cartes plus loin. Les tests s'intercalent donc entre les découvertes :
-// D1 D2 D3 T1 T2 T3 D4… Seul le test le fait entrer dans les révisions et compter pour l'objectif.
+// Apprendre : chaque nouveau kanji est d'abord présenté (carte « Découverte » : COPY_PASSES passages
+// sur le modèle, rien à juger), puis écrit de tête tout de suite (E = 1er essai, ne compte pas), puis
+// de nouveau de tête un peu plus loin (T) : D1 E1 D2 E2 D3 E3 T1 T2 T3 D4…
+// Seul T le fait entrer dans les révisions et compter pour l'objectif.
 function startSession(mode, extraNew = 0) {
   const queue = mode === "review" ? dueKanji() : freshKanji(extraNew);
   session = {
@@ -25,6 +26,9 @@ function startSession(mode, extraNew = 0) {
     fresh: new Set(mode === "learn" ? queue : []),   // nouveaux kanji : leur 1re réponse compte pour l'objectif
     toDiscover: new Set(mode === "learn" ? queue : []),   // pas encore présentés : leur prochaine carte est une découverte
     discovering: false,   // carte affichée = découverte ?
+    pass: 1,              // découverte : passage en cours sur le modèle (1 … COPY_PASSES)
+    warmup: new Set(),    // découverts, pas encore réussis au 1er essai : leur prochaine carte ne compte pas
+    warming: false,       // carte affichée = 1er essai ?
     current: null,     // kanji affiché
     judged: false,     // réponse déjà jugée ?
     redo: null,        // { k, gap } : kanji à réinsérer dans la file, après `gap` cartes
@@ -47,6 +51,9 @@ function nextCard() {
   const k = kanjiInfo(session.current = session.queue.shift());
   session.judged = false;
   session.discovering = session.toDiscover.has(k.char);
+  session.warming = session.warmup.has(k.char);
+  session.failed = false;   // « Raté » sur cette carte : effacer affiche alors le guide trait par trait
+  session.pass = 1;
   clearStrokes();
   resetPad();
   $("workspace").classList.remove("revealed");
@@ -70,17 +77,20 @@ function nextCard() {
 
   $("back").disabled = !session.history.length;
 
-  // Cartes restantes : la file, plus le test à venir de chaque kanji pas encore présenté.
-  const left = session.queue.length + 1 + session.toDiscover.size;
+  // Cartes restantes : la file, plus les cartes à venir des nouveaux kanji
+  // (pas encore présenté : 1er essai + test ; au 1er essai : le test).
+  const left = session.queue.length + 1 + 2 * session.toDiscover.size + session.warmup.size;
   $("count").textContent = left + " à faire";
   $("pbar").style.width = (session.done / (session.done + left) * 100) + "%";
 
-  setHidden("phase", !session.discovering);
+  setHidden("phase", !session.discovering && !session.warming);
+  $("phase").textContent = session.discovering ? "Découverte" : "1er essai";
   if (session.discovering) showDiscovery(k.char);
 }
 
 // Carte « Découverte » : tout est montré d'emblée (tracé animé, kanji fini, trait par trait, décorticage),
-// avec le modèle en gris dans la zone de dessin pour repasser dessus. Rien à juger : « Suivant ».
+// avec le guide trait par trait dans la zone de dessin (pad.js). On le repasse COPY_PASSES fois (« Encore » efface
+// et passe au suivant), pour prendre le geste. Rien à juger.
 function showDiscovery(char) {
   setHidden("readings", false);
   setHidden("checkrow", true);
@@ -88,23 +98,60 @@ function showDiscovery(char) {
   setHidden("nextrow", false);
   $("workspace").classList.add("revealed");
   renderStrokes(char);
-  showAnswerOverlay(char, "--muted");
+  showStrokeGuide(char);
   renderExplanation(char);
   renderCardSources(char, true);
   $("explain").open = true;
   $("verdict").className = "verdict";
-  $("verdict").textContent = "Repasse dessus si tu veux. Tu l’écriras de tête dans quelques cartes.";
+  showPass();
 }
 
-// Fin de la découverte : le kanji revient en test DISCOVER_GAP cartes plus loin.
+// Découverte : où on en est des passages, et le bouton qui va avec (« Encore » puis « Suivant »).
+function showPass() {
+  const last = session.pass >= COPY_PASSES;
+  $("nextLabel").textContent = last ? "Suivant →" : "Encore ↻";
+  $("verdict").textContent = `Repasse sur le modèle : ${session.pass} / ${COPY_PASSES}`
+    + (last ? ". Ensuite, tu l’écris de tête." : "");
+}
+
+// « Encore » : passage suivant sur le modèle, carré effacé.
+function nextPass() {
+  session.pass++;
+  clearDrawing();
+  showPass();
+}
+
+// Fin de la découverte : le kanji revient tout de suite, à écrire de tête (1er essai).
 function discovered() {
   const char = session.current;
   remember(char);
   session.toDiscover.delete(char);
+  session.warmup.add(char);
   session.discovering = false;
   session.done++;
-  session.redo = { k: char, gap: DISCOVER_GAP };
+  session.redo = { k: char, gap: 0 };
   next();
+}
+
+// 1er essai, juste après la découverte : rien n'est enregistré dans les révisions.
+// Réussi → le vrai test, RECALL_GAP nouveaux kanji plus loin.
+// Raté → la réponse reste affichée, et il revient au même écart pour un nouvel essai.
+function judgeWarmup(ok) {
+  const char = session.current;
+  remember(char);
+  session.judged = true;
+  session.done++;
+  session.seen.add(char);
+  if (ok) session.warmup.delete(char); else session.failed = true;
+  session.redo = { k: char, gap: RECALL_GAP };
+  setHidden("grade", true);
+  const v = $("verdict");
+  v.className = "verdict " + (ok ? "ok" : "ko");
+  v.textContent = ok ? "Juste ✓ — encore une fois de tête dans quelques cartes"
+    : "Raté ✗ — regarde bien la réponse, il revient dans quelques cartes";
+  setHidden("nextrow", false);
+  $("nextLabel").textContent = "Suivant →";
+  $("back").disabled = false;
 }
 
 // Montre la réponse par-dessus le tracé ; l'utilisateur s'auto-évalue ensuite.
@@ -135,6 +182,7 @@ function remember(char) {
     entryBefore: progress[char] ? [...progress[char]] : null,
     state: {
       queue: [...session.queue], redo: session.redo, learning: { ...session.learning }, toDiscover: new Set(session.toDiscover),
+      warmup: new Set(session.warmup),
       done: session.done, ok: session.ok, ko: session.ko, known: session.known,
       seen: new Set(session.seen), missed: [...session.missed],
     },
@@ -161,6 +209,7 @@ function goBack() {
 // ---------- Réponses ----------
 
 function judge(ok) {
+  if (session.warming) return judgeWarmup(ok);
   const char = session.current;
   remember(char);
   session.judged = true;
@@ -171,6 +220,7 @@ function judge(ok) {
   if (!ok) {
     // Raté : −2 boîtes, revient dans 4 cartes, et devra être réussi 2 fois avant de repartir.
     answerWrong(char);
+    session.failed = true;
     session.learning[char] = RELEARN_SUCCESSES;
     session.redo = { k: char, gap: REDO_GAP };
     session.ko++;
@@ -202,6 +252,7 @@ function judge(ok) {
     : "Juste ✓ — prochain passage dans " + (days > 1 ? days + " jours" : "1 jour");
   $("explain").open = !ok;   // en cas d'erreur, on déplie directement l'explication
   setHidden("nextrow", false);
+  $("nextLabel").textContent = "Suivant →";
   $("back").disabled = false;
   return days;
 }
@@ -209,6 +260,11 @@ function judge(ok) {
 // « J'avais juste » : on enchaîne directement, le verdict s'affiche dans le bandeau du bas.
 function judgeCorrect() {
   const char = session.current;
+  if (session.warming) {
+    judge(true);
+    next();
+    return showToast("Juste ✓ — " + char + " revient dans quelques cartes, de tête.", goBack, 3500);
+  }
   const days = judge(true);
   next();
   const when = days === null ? "plus loin dans la séance" : days > 1 ? "dans " + days + " jours" : "demain";
@@ -225,6 +281,7 @@ function markCurrentKnown() {
     if (replacement) { session.queue.push(replacement); session.fresh.add(replacement); session.toDiscover.add(replacement); }
   }
   session.toDiscover.delete(char);
+  session.warmup.delete(char);
   markKnown(char);
   if (session.redo && session.redo.k === char) session.redo = null;
   delete session.learning[char];
@@ -238,8 +295,15 @@ function markCurrentKnown() {
   showToast(char + " ne te sera plus proposé.", goBack);
 }
 
+// Tout effacer. Après « Raté », la réponse rouge laisse la place au guide trait par trait :
+// on s'entraîne sur le bon tracé avant de passer à la suite.
+function clearCard() {
+  clearDrawing();
+  if (session && session.failed) showStrokeGuide(session.current);
+}
+
 function next() {
-  if (session.discovering) return discovered();
+  if (session.discovering) return session.pass < COPY_PASSES ? nextPass() : discovered();
   if (session.redo) {
     session.queue.splice(Math.min(session.redo.gap, session.queue.length), 0, session.redo.k);
     session.redo = null;
@@ -340,11 +404,23 @@ function initSession() {
     if (!inSession || typing || e.ctrlKey || e.metaKey || e.altKey) return;
     const grading = !$("grade").classList.contains("hide");
     if (grading && (e.key === "1" || e.key === "2")) { e.preventDefault(); $(e.key === "1" ? "gn" : "gy").click(); }
-    else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); clearDrawing(); }
+    else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); clearCard(); }
   });
 
   // Les boutons du tracé ne gardent pas le focus : sinon Entrée les déclencherait au lieu de Vérifier.
   ["undo", "clear"].forEach(id => $(id).addEventListener("click", e => e.currentTarget.blur()));
+  $("clear").onclick = clearCard;
+
+  // Double-clic : le bouton suivant (Raté → Suivant, Vérifier → Raté…) apparaît sous le curseur,
+  // le 2e clic le déclencherait. Après un clic sur un bouton d'action, on ignore les autres
+  // pendant ACTION_LOCK_MS (un vrai clic volontaire vient toujours plus tard).
+  const ACTION_LOCK_MS = 400;
+  let actionLockUntil = 0;
+  $("session").addEventListener("click", e => {
+    if (!e.target.closest(".actions button")) return;
+    if (performance.now() < actionLockUntil) { e.stopImmediatePropagation(); e.preventDefault(); return; }
+    actionLockUntil = performance.now() + ACTION_LOCK_MS;
+  }, true);
 
   // Note perso : sauvegardée à chaque frappe et marquée pour la synchro.
   $("note").addEventListener("input", e => {

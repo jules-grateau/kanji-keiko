@@ -21,6 +21,7 @@ let currentStroke = null;  // trait en cours de tracé
 let erasing = false;       // gomme du stylet posée ?
 let overlayChar = null;    // kanji affiché sous le tracé (rouge après Vérifier, gris à repasser en découverte)
 let overlayColor = "--red";
+let guidePaths = null;     // découverte : traits KanjiVG à repasser un par un (voir drawGuide)
 
 // Position du pointeur dans le carré logique (sa taille affichée varie).
 function pointerPos(e) {
@@ -69,9 +70,93 @@ function drawOverlay(char) {
   ctx.restore();
 }
 
+// Géométrie d'un trait KanjiVG (longueur, fin, direction à la fin), via un chemin SVG caché.
+let measurePath = null;
+function strokeGeometry(d) {
+  if (!measurePath) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.style.cssText = "position:absolute;width:0;height:0;overflow:hidden";
+    measurePath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    svg.appendChild(measurePath);
+    document.body.appendChild(svg);
+  }
+  measurePath.setAttribute("d", d);
+  const len = measurePath.getTotalLength();
+  const end = measurePath.getPointAtLength(len);
+  const before = measurePath.getPointAtLength(Math.max(0, len - 4));
+  return { len, end: [end.x, end.y], angle: Math.atan2(end.y - before.y, end.x - before.x) };
+}
+
+// Sens du trait à faire : une flèche au bout, et un éclat qui le parcourt du début à la fin.
+const SWEEP_MS = 1400;   // durée d'un passage de l'éclat
+function drawDirection(d) {
+  const g = strokeGeometry(d);
+  // Flèche : un triangle dans le prolongement du trait.
+  ctx.save();
+  ctx.translate(g.end[0], g.end[1]);
+  ctx.rotate(g.angle);
+  ctx.beginPath();
+  ctx.moveTo(6.5, 0);
+  ctx.lineTo(-1, -4.2);
+  ctx.lineTo(-1, 4.2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+  // Éclat : un tiret clair qui avance le long du trait (lineDashOffset négatif = vers la fin).
+  const dash = Math.min(10, g.len / 3);
+  const t = (performance.now() % SWEEP_MS) / SWEEP_MS;
+  ctx.save();
+  ctx.globalAlpha = .9 * Math.sin(Math.PI * t);   // apparaît au départ, s'éteint à l'arrivée
+  ctx.strokeStyle = "#fff";   // clair sur le rouge, dans les deux thèmes
+  ctx.lineWidth = 2.2;
+  ctx.setLineDash([dash, g.len + dash]);
+  ctx.lineDashOffset = dash - t * (g.len + dash);
+  ctx.stroke(new Path2D(d));
+  ctx.restore();
+}
+
+// L'éclat est animé : on redessine à chaque image tant que le guide attend un trait,
+// sauf pendant qu'on écrit (le tracé en cours est dessiné au fil de l'eau).
+let guideFrame = 0;
+function animateGuide() {
+  cancelAnimationFrame(guideFrame);
+  const tick = () => {
+    if (!guidePaths || strokes.length >= guidePaths.length) return;
+    if (!currentStroke) redraw();
+    guideFrame = requestAnimationFrame(tick);
+  };
+  guideFrame = requestAnimationFrame(tick);
+}
+
+// Guide trait par trait (découverte, et après « Raté » quand on efface) : tous les traits en gris,
+// celui à faire en rouge avec son point de départ et son sens. Le trait à faire = le nombre de
+// traits déjà tracés : retirer un trait recule le guide, tout effacer le fait repartir du 1er.
+function drawGuide() {
+  const next = strokes.length;
+  ctx.save();
+  ctx.scale(SIZE / 109, SIZE / 109);   // tracés KanjiVG en 109 × 109
+  ctx.lineCap = ctx.lineJoin = "round";
+  ctx.lineWidth = 4.5;
+  ctx.globalAlpha = .3;
+  ctx.strokeStyle = cssVar("--muted");
+  guidePaths.forEach(p => ctx.stroke(p));
+  if (next < guidePaths.length) {
+    ctx.globalAlpha = .85;
+    ctx.strokeStyle = ctx.fillStyle = cssVar("--red");
+    ctx.stroke(guidePaths[next]);
+    const [x, y] = strokeStart(STROKES[overlayChar][next]);
+    ctx.beginPath();
+    ctx.arc(x, y, 3.6, 0, 7);
+    ctx.fill();
+    drawDirection(STROKES[overlayChar][next]);
+  }
+  ctx.restore();
+}
+
 function redraw() {
   ctx.clearRect(0, 0, SIZE, SIZE);
-  if (overlayChar) drawOverlay(overlayChar);
+  if (guidePaths) drawGuide();
+  else if (overlayChar) drawOverlay(overlayChar);
   strokes.forEach(drawStroke);
 }
 
@@ -88,31 +173,45 @@ function fitCanvas() {
 function undoStroke() {
   strokes.pop();
   redraw();
+  if (guidePaths) animateGuide();
 }
 
 // Gomme du stylet : retire les traits dont un point est sous la gomme.
 function eraseAt([x, y]) {
   const before = strokes.length;
   strokes = strokes.filter(s => !s.some(p => (p[0] - x) ** 2 + (p[1] - y) ** 2 < ERASER ** 2));
-  if (strokes.length !== before) redraw();
+  if (strokes.length !== before) { redraw(); if (guidePaths) animateGuide(); }
 }
 
 // Efface les traits de l'utilisateur ; la réponse en rouge reste affichée si elle l'était.
 function clearDrawing() {
   strokes = [];
   redraw();
+  if (guidePaths) animateGuide();
 }
 
 // Nouvelle carte : tout est remis à zéro.
 function resetPad() {
   overlayChar = null;
+  guidePaths = null;
   clearDrawing();
 }
 
 function showAnswerOverlay(char, color = "--red") {
   overlayChar = char;
   overlayColor = color;
+  guidePaths = null;
   redraw();
+}
+
+// Découverte : guide trait par trait (repli sur le kanji en gris si on n'a pas ses traits).
+function showStrokeGuide(char) {
+  const paths = STROKES[char];
+  if (!paths) return showAnswerOverlay(char, "--muted");
+  overlayChar = char;
+  guidePaths = paths.map(d => new Path2D(d));
+  redraw();
+  animateGuide();
 }
 
 // Cercle de la taille du pinceau qui suit le stylet (ou la souris) au survol, sans toucher.
@@ -153,7 +252,12 @@ function initPad() {
     }
   });
 
-  ["pointerup", "pointercancel"].forEach(t => canvas.addEventListener(t, () => { currentStroke = null; erasing = false; }));
+  // Trait fini : avec le guide, on redessine pour allumer le trait suivant.
+  ["pointerup", "pointercancel"].forEach(t => canvas.addEventListener(t, () => {
+    if (currentStroke && guidePaths) { redraw(); animateGuide(); }
+    currentStroke = null;
+    erasing = false;
+  }));
   canvas.addEventListener("pointerleave", () => brushCursor.classList.remove("on"));
 
   new ResizeObserver(fitCanvas).observe(canvas);

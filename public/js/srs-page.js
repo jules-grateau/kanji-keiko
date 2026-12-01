@@ -8,11 +8,11 @@ const pluralWord = (n, word) => n + " " + word + (n > 1 ? "s" : "");
 const daysLabel = d => d === 0 ? "tout de suite" : d === 365 ? "1 an" : pluralWord(d, "jour");
 
 // Parcours d'un kanji découvert le jour 1 puis toujours réussi : à quel jour, et après combien
-// d'écritures de tête, il atteint chaque boîte. Le jour 1 : la carte « Découverte » (pas une écriture
-// de tête), puis un test réussi.
+// d'écritures de tête, il atteint chaque boîte. Le jour 1 : la carte « Découverte » (passages sur le
+// modèle, pas des écritures de tête), puis le 1er essai et le test, réussis.
 function perfectRun() {
   const rows = [];
-  let day = 1, writes = 1, box = 1;
+  let day = 1, writes = 2, box = 1;
   rows.push({ box, day, writes });
   while (box < MAX_BOX) {
     day += INTERVAL_DAYS[box];
@@ -76,8 +76,10 @@ function renderSrsPage() {
       <li>Deux séances séparées : <b>Réviser</b> (les kanji prévus aujourd'hui) et <b>Apprendre</b> (les nouveaux kanji).
         Mieux vaut réviser d'abord, pour ne pas laisser les révisions s'accumuler.</li>
       <li><b>Apprendre</b> : chaque nouveau kanji est d'abord <b>présenté</b> (carte « Découverte » : tracé animé, sens,
-        lectures, décorticage, modèle à repasser), puis tu l'<b>écris de tête ${DISCOVER_GAP + 1} cartes plus loin</b>.
-        Les tests s'intercalent entre les découvertes. Un kanji n'entre dans les révisions qu'après ce test.</li>
+        lectures, décorticage) et tu <b>repasses ${COPY_PASSES} fois sur le modèle</b> pour prendre le geste.
+        Puis tu l'<b>écris de tête tout de suite</b> (1<sup>er</sup> essai, il ne compte pas encore), et
+        <b>de nouveau de tête quelques cartes plus loin</b>, après d'autres kanji.
+        C'est ce test-là qui le fait entrer dans les révisions et compter pour l'objectif.</li>
       <li><b>Toutes</b> les révisions prévues sont dans la séance de révision, sans plafond, quel que soit leur niveau.
         Tu peux t'arrêter quand tu veux : le reste t'attend.</li>
     </ul>
@@ -86,7 +88,7 @@ function renderSrsPage() {
   <div class="panel">
     <h3>Combien de fois on écrit un kanji</h3>
     <p class="note">Un kanji découvert le jour 1 puis <b>toujours réussi</b>, en comptant les écritures de tête.
-      Le jour 1 : la carte « Découverte », puis un test réussi (1 écriture).</p>
+      Le jour 1 : la carte « Découverte » (${COPY_PASSES} passages sur le modèle), puis le 1<sup>er</sup> essai et le test (2 écritures).</p>
     <table class="srs-table"><thead><tr><th>Boîte</th><th>Jour ≈</th><th>Écrit au total</th><th></th></tr></thead><tbody>${runRows}</tbody></table>
     <p>En résumé : <b>appris</b> vers ${dayText(learned.day)} en <b>${learned.writes} écritures</b>,
       <b>maîtrisé</b> vers ${dayText(mastered.day)} en <b>${mastered.writes} écritures</b>,
