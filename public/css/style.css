@@ -377,7 +377,7 @@ body.tablet #card {
   background: none;
   display: grid;
   grid-template-columns: minmax(250px, 1fr) var(--pad) minmax(250px, 1fr);
-  grid-template-rows: auto auto auto 1fr auto auto 96px;
+  grid-template-rows: auto auto auto auto 1fr auto auto 96px;
   column-gap: 24px;
   align-items: start;
 }
@@ -389,8 +389,9 @@ body.tablet #card .workspace { display: contents; }
 body.tablet #card > .meta { grid-area: 1 / 1; }
 body.tablet #card > .mean { grid-area: 2 / 1; font-size: 30px; }
 body.tablet #card > .readings { grid-area: 3 / 1; }
+body.tablet #card #story { grid-area: 4 / 1; }
 body.tablet #card .answer-col {
-  grid-area: 4 / 1;
+  grid-area: 5 / 1;
   align-self: stretch;
   min-height: 0;
   margin-top: 10px;
@@ -399,15 +400,15 @@ body.tablet #card .answer-col {
 }
 body.tablet #card .answer-col .square { flex: none; width: min(100cqw, 100cqh); aspect-ratio: 1; }
 body.tablet #card .answer-col .square:not(.replay) { display: none; }
-body.tablet #card #result { grid-area: 5 / 1; }
+body.tablet #card #result { grid-area: 6 / 1; }
 body.tablet #card #result .lab { text-align: left; }
 body.tablet #card #result .steps { justify-content: flex-start; }
 body.tablet #card #result .step svg { width: 48px; height: 48px; }   /* plus de vignettes par ligne : l'ordre animé garde de la place */
 body.tablet #card #explain { display: none; }   /* « Décortiquer » : en sortant du plein écran */
-body.tablet #card .verdict { grid-area: 6 / 1; text-align: left; min-height: 3.1em; margin: 8px 0 0; }
+body.tablet #card .verdict { grid-area: 7 / 1; text-align: left; min-height: 3.1em; margin: 8px 0 0; }
 
 /* Carré de dessin ; ↶ et ✕ dans son coin, en grand */
-body.tablet #card .pad { grid-area: 1 / 2 / 7 / 3; width: var(--pad); height: var(--pad); overflow: hidden; }
+body.tablet #card .pad { grid-area: 1 / 2 / 8 / 3; width: var(--pad); height: var(--pad); overflow: hidden; }
 body.tablet #card .pad canvas { cursor: none; }
 body.tablet #card .pad-tools { top: 12px; right: 12px; gap: 12px; }
 body.tablet #card .pad-tools button { width: 64px; height: 64px; font-size: 28px; }
@@ -415,7 +416,7 @@ body.tablet #card .pad-tools button { width: 64px; height: 64px; font-size: 28px
 /* Sous le carré : un bouton sur toute sa largeur, ou deux (Raté | Juste), hauts pour le stylet.
    Le bouton survolé s'éclaire : on voit où on va taper sans regarder sa main. */
 body.tablet #card .actions {
-  grid-area: 7 / 2;
+  grid-area: 8 / 2;
   align-self: stretch;
   padding-top: 12px;
   gap: 12px;
@@ -461,7 +462,22 @@ body.tablet .card-sources { display: none; }
 details { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }
 summary { cursor: pointer; color: var(--muted); font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
 
-.comps { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.comps { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; }
+.comps .plus { color: var(--muted); font-size: 18px; }
+
+/* Origine du kanji, sous les lectures (Découverte, et après Vérifier) */
+.story { margin: 14px 0 0; }
+.origin { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.origin p { margin: 0; }
+.origin-head { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); display: flex; gap: 6px; flex-wrap: wrap; align-items: baseline; }
+.origin-head .jp, .origin-parts .jp { font-size: 1.5em; text-transform: none; letter-spacing: 0; color: var(--ink); font-weight: 500; }
+.origin-head span[title] { cursor: help; text-decoration: underline dotted; }
+.origin-src { margin-left: auto; text-transform: none; letter-spacing: 0; }
+.origin-parts { margin: 6px 0 0 !important; color: var(--muted); font-size: 14px; }
+.origin-parts i { font-style: normal; font-size: 12px; color: var(--indigo); }
+.origin-text { margin: 6px 0 0 !important; font-size: 16px; line-height: 1.45; }
+.origin-text .jp { font-size: 1.25em; }
+.story textarea { margin-top: 10px; }
 .comp {
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -740,11 +756,12 @@ body.catalog .toast { bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
     /* Le bloc dessin + boutons occupe toute la colonne de droite : il ne dépend pas de la
        hauteur de la colonne de gauche (qui s'allonge avec « Décortiquer »). La ligne 1fr
        absorbe le reste. */
-    grid-template-rows: auto auto auto auto 1fr;
+    grid-template-rows: auto auto auto auto auto 1fr;
     grid-template-areas:
       "meta  play"
       "mean  play"
       "read  play"
+      "story play"
       "res   play"
       "src   play";
     column-gap: 24px;
@@ -753,6 +770,7 @@ body.catalog .toast { bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
   #card > .meta { grid-area: meta; }
   #card > .mean { grid-area: mean; }
   #card > .readings { grid-area: read; }
+  #card > #story { grid-area: story; }
   #card > #result { grid-area: res; }
   #card > .card-sources { grid-area: src; align-self: end; }
   #card > .card-play { grid-area: play; }

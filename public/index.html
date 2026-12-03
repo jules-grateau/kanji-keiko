@@ -238,18 +238,22 @@
     <div class="verdict" id="verdict"></div>
     </div>
 
+    <!-- Origine du kanji : de quoi il est fait, d'où il vient, et ta note (js/session.js, renderStory) -->
+    <div id="story" class="story hide">
+      <div class="comps" id="comps"></div>
+      <div class="origin" id="origin"></div>
+      <textarea id="note" rows="2" placeholder="Ma note perso : ton image, ton histoire…"></textarea>
+    </div>
+
     <div id="result" class="hide">
       <div class="lab">Trait par trait</div>
       <div class="steps" id="steps"></div>
       <details id="explain"><summary>Décortiquer ce kanji</summary>
-        <div class="comps" id="comps"></div>
         <!-- Famille phonétique (js/session.js, données Kanjium) -->
         <div class="phon hide" id="phon"></div>
         <p class="similar" id="similar"></p>
         <p class="note" style="margin-top:12px">Astuces écrites par des humains :</p>
         <div class="links" id="links"></div>
-        <label class="note" for="note" style="display:block;margin-top:12px">Ma note perso (ton image, ton histoire)</label>
-        <textarea id="note" rows="2" placeholder="Écris ici ce qui marche pour toi…"></textarea>
       </details>
     </div>
     <!-- D'où viennent les données de cette carte (js/sources.js) -->
@@ -277,6 +281,7 @@
      L’ordre compte : données, outils, logique, écrans, puis main.js qui démarre tout. -->
 <script src="data/kanji.js"></script>
 <script src="data/strokes.js"></script>
+<script src="data/origins.js"></script>
 <script src="js/util.js"></script>
 <script src="js/kanji.js"></script>
 <script src="js/srs.js"></script>

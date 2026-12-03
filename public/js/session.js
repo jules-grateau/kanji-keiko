@@ -71,6 +71,7 @@ function nextCard() {
   renderCardSources(k.char, false);
 
   setHidden("result", true);
+  setHidden("story", true);
   setHidden("checkrow", false);
   setHidden("grade", true);
   setHidden("nextrow", true);
@@ -97,6 +98,7 @@ function showDiscovery(char) {
   setHidden("readings", false);
   setHidden("checkrow", true);
   setHidden("result", false);
+  setHidden("story", false);
   setHidden("nextrow", false);
   renderStrokes(char);
   showStrokeGuide(char);
@@ -161,6 +163,7 @@ function reveal() {
   const char = session.current;
 
   setHidden("result", false);
+  setHidden("story", false);
   setHidden("checkrow", true);
   $("workspace").classList.add("revealed");
   setHidden("readings", false);
@@ -329,11 +332,42 @@ function renderPhonetic(k) {
       `<span class="fam"><b class="jp">${esc(f.char)}</b><small class="jp">${esc(toKatakana(f.on))}</small></span>`).join("")}</div>`;
 }
 
+// Bloc « origine » : les kanji dont il est fait (KanjiVG), son origine (Wiktionary) et la note perso.
+const ORIGIN_TYPES = {
+  p: ["Pictogramme", "Le dessin d'une chose."],
+  i: ["Symbole", "Un signe qui représente une idée (un trait pour « un », un repère au-dessus pour « en haut »)."],
+  ic: ["Idéogramme composé", "Plusieurs éléments dont les sens se combinent."],
+  psc: ["Idéophonogramme", "Un élément donne le sens, un autre donne la prononciation (en chinois ancien)."],
+  "?": ["Origine incertaine", "Les spécialistes ne sont pas d'accord, ou ne savent pas."],
+};
+
+// Un élément de l'origine, avec son nom s'il en a un.
+const originPart = c => { const n = componentName(c); return `<b class="jp">${esc(c)}</b>${n ? " " + esc(n) : ""}`; };
+
+function renderStory(k) {
+  $("comps").innerHTML = isElementary(k) ? ""
+    : k.components.map(c => `<div class="comp"><b>${esc(c)}</b><span>${esc(componentName(c) || "—")}</span></div>`).join('<span class="plus">+</span>');
+  setHidden("comps", isElementary(k));
+
+  const o = ORIGINS[k.char];
+  const wikt = `<a href="https://en.wiktionary.org/wiki/${encodeURIComponent(k.char)}#Glyph_origin" target="_blank" rel="noopener noreferrer">Wiktionary ↗</a>`;
+  if (!o) { $("origin").innerHTML = `<p class="origin-head">Origine</p><p class="origin-text">Pas encore rédigée : ${wikt}</p>`; return; }
+  const [label, help] = ORIGIN_TYPES[o.t] || ORIGIN_TYPES["?"];
+  const sound = (o.p || []).filter(([, r]) => r === "p"), sense = (o.p || []).filter(([, r]) => r === "s");
+  let text = o.x;
+  if (!text && sense.length && sound.length)   // idéophonogramme sans texte rédigé : phrase type
+    text = sense.map(([c]) => originPart(c)).join(", ") + " donne le sens, " + sound.map(([c]) => originPart(c)).join(", ") + " le son.";
+  else text = esc(text || "");
+  const parts = o.p && o.p.length && o.x
+    ? `<p class="origin-parts">${o.p.map(([c, r]) => originPart(c) + (r === "s" ? " <i>sens</i>" : r === "p" ? " <i>son</i>" : "")).join(" + ")}</p>` : "";
+  $("origin").innerHTML = `<p class="origin-head">Origine · <span title="${esc(help)}">${label}</span>`
+    + (o.f ? ` · forme ancienne <b class="jp">${esc(o.f)}</b>` : "") + `<span class="origin-src">${wikt}</span></p>`
+    + parts + `<p class="origin-text">${text}</p>`;
+}
+
 function renderExplanation(char) {
   const k = kanjiInfo(char);
-  $("comps").innerHTML = isElementary(k)
-    ? '<span class="note">Kanji élémentaire : il ne se décompose pas, c’est lui-même un composant.</span>'
-    : k.components.map(c => `<div class="comp"><b>${esc(c)}</b><span>${esc(componentName(c) || "—")}</span></div>`).join("");
+  renderStory(k);
   renderPhonetic(k);
   const similar = similarText(k);
   $("similar").textContent = similar ? "Ne pas confondre avec " + similar + "." : "";

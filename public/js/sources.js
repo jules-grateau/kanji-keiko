@@ -18,7 +18,7 @@ const SOURCES = {
     license: "CC BY-SA 3.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0/deed.fr",
     url: "https://kanjivg.tagaini.net/",
     used: "tracés et ordre des traits (animation, trait par trait, kanji affiché sur ton dessin), nombre de traits, "
-      + "et le kanji 書 de l'icône de l'appli",
+      + "découpe d'un kanji en kanji plus simples (働 = 人 + 動), et le kanji 書 de l'icône de l'appli",
   },
   jlpt: {
     name: "Listes JLPT de Jonathan Waller", short: "J. Waller",
@@ -27,13 +27,13 @@ const SOURCES = {
     url: "http://www.tanos.co.uk/jlpt/",
     used: "niveau JLPT (N5 à N1) de chaque kanji",
   },
-  kradfile: {
-    name: "KRADFILE", short: "KRADFILE",
-    author: "Michael Raine, Jim Breen et l'EDRDG",
-    license: "CC BY-SA 4.0", licenseUrl: "https://www.edrdg.org/edrdg/licence.html",
-    url: "https://www.edrdg.org/krad/kradinf.html",
-    used: "composants d'un kanji (« Décortiquer ce kanji »). Les caractères de substitution de KRADFILE "
-      + "(ex. 汁 pour 氵) sont remplacés par l'élément réel, d'après la table de son propre en-tête",
+  wiktionary: {
+    name: "Wiktionary — Glyph origin", short: "Wiktionary",
+    author: "Les contributeurs du Wiktionary anglais",
+    license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/deed.fr",
+    url: "https://en.wiktionary.org/",
+    used: "origine de chaque kanji (pictogramme, idéogramme composé, idéophonogramme…) et ses éléments. "
+      + "Les explications sont traduites et résumées en français pour l'appli",
   },
   unicode: {
     name: "Unicode — noms des radicaux", short: "Unicode",
@@ -41,7 +41,7 @@ const SOURCES = {
     license: "Licence Unicode (libre)", licenseUrl: "https://www.unicode.org/license.txt",
     url: "https://www.unicode.org/charts/PDF/U2F00.pdf",
     used: "nom des composants qui sont des radicaux (氵 « water », 辶 « walk »…). "
-      + "Quelques éléments de KRADFILE (ノ, ｜, ハ…) n'ont pas de nom officiel : aucun nom n'est inventé",
+      + "Quelques éléments (𠂉, マ…) n'ont pas de nom officiel : aucun nom n'est inventé",
   },
   kanjium: {
     name: "Kanjium", short: "Kanjium",
@@ -89,7 +89,8 @@ function renderCardSources(char, revealed) {
   const parts = [sourceLink("kanjidic", "sens et lectures"), sourceLink("jlpt", "niveau")];
   if (revealed) {
     parts.push(sourceLink("kanjivg", "ordre des traits"));
-    if (!isElementary(k)) parts.push(sourceLink("kradfile", "composants") + " / " + sourceLink("unicode", "").trim());
+    if (!isElementary(k)) parts.push(sourceLink("kanjivg", "découpe") + " / " + sourceLink("unicode", "").trim());
+    parts.push(sourceLink("wiktionary", "origine"));
     if (phoneticFamily(k) && k.family) parts.push(sourceLink("kanjium", "famille phonétique"));
     if (k.similar) parts.push(sourceLink("kanjium", "« ne pas confondre »") + " / " + sourceLink("yencken", "").trim());
   }
