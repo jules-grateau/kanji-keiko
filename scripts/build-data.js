@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Construit public/data/kanji.js à partir de sources publiques et documentées.
+// Construit public/data/kanji.js et public/data/origins.js à partir de sources publiques et documentées.
 // Chaque colonne indique sa source et sa licence (en tête du fichier généré, et dans public/js/sources.js).
 //
 //   node scripts/build-data.js
@@ -17,6 +17,8 @@ const zlib = require("zlib");
 
 const ROOT = path.join(__dirname, "..");
 const OUT = path.join(ROOT, "public/data/kanji.js");
+const OUT_ORIGINS = path.join(ROOT, "public/data/origins.js");
+const ORIGINS_FR = path.join(__dirname, "origins-fr.json");   // origines rédigées en français, à la main
 const STROKES = path.join(ROOT, "public/data/strokes.js");
 const CACHE = path.join(os.tmpdir(), "kanji-keiko-sources");
 
@@ -25,8 +27,10 @@ const CACHE = path.join(os.tmpdir(), "kanji-keiko-sources");
 const SRC = {
   // KANJIDIC (sens, lectures) + listes JLPT de Jonathan Waller + niveau WaniKani, assemblés par kanji-data.
   kanjiData: "https://raw.githubusercontent.com/davidluzgouveia/kanji-data/master/kanji.json",
-  // KRADFILE (EDRDG) : composants de chaque kanji. Encodé en EUC-JP.
-  kradfile: "http://ftp.edrdg.org/pub/Nihongo/kradfile.gz",
+  // KanjiVG : chaque kanji découpé en éléments emboîtés (働 = 亻 + 動, 動 = 重 + 力…). Version figée.
+  kanjivg: "https://github.com/KanjiVG/kanjivg/releases/download/r20260714/kanjivg-20260714.xml.gz",
+  // Wiktionary (anglais) : section « Glyph origin » de chaque kanji, via l'API (par lots de 50 pages).
+  wiktionaryApi: "https://en.wiktionary.org/w/api.php",
   // Kanjium : composant phonétique de chaque kanji, lectures des composants, kanji d'aspect proche.
   kanjiumDict: "https://raw.githubusercontent.com/mifunetoshiro/kanjium/master/data/source_files/kanjidict.txt",
   kanjiumPhonetics: "https://raw.githubusercontent.com/mifunetoshiro/kanjium/master/data/source_files/phonetics.txt",
@@ -60,6 +64,50 @@ const text = buf => buf.toString("utf8");
 const toHiragana = s => s.replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 96));
 const readJsConst = (file, name) => (0, eval)("(" + fs.readFileSync(file, "utf8").replace(new RegExp(`^[\\s\\S]*?const ${name} =`), "").replace(/;\s*$/, "") + ")");
 
+// Pages Wiktionary de tous les kanji, par lots de 50, en cache dans un seul fichier.
+// L'API limite le débit : on attend entre deux lots, et plus longtemps si elle refuse.
+async function fetchWiktionary(chars) {
+  fs.mkdirSync(CACHE, { recursive: true });
+  const file = path.join(CACHE, "wiktionary.json");
+  const pages = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
+  const todo = chars.filter(k => !(k in pages));
+  if (todo.length) process.stdout.write(`Wiktionary : ${todo.length} pages à télécharger\n`);
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  for (let i = 0; i < todo.length; i += 50) {
+    const url = SRC.wiktionaryApi + "?action=query&format=json&formatversion=2&prop=revisions&rvprop=content&rvslots=main&titles="
+      + encodeURIComponent(todo.slice(i, i + 50).join("|"));
+    for (let wait = 5000; ; wait *= 2) {
+      const res = await fetch(url, { headers: { "User-Agent": "kanji-keiko-build/1.0" } });
+      const body = await res.text();
+      const json = res.ok && body.startsWith("{") ? JSON.parse(body) : null;
+      if (json && json.query) {
+        for (const p of json.query.pages) pages[p.title] = (p.revisions && p.revisions[0].slots.main.content) || "";
+        break;
+      }
+      if (wait > 120000) throw new Error("Wiktionary refuse les requêtes : réessaie plus tard");
+      await sleep(wait);
+    }
+    fs.writeFileSync(file, JSON.stringify(pages));
+    await sleep(3000);
+  }
+  return pages;
+}
+
+// Origine lue automatiquement : seulement les idéophonogrammes simples ({{Han compound|…|ls=psc}} en premier),
+// dont le type et les rôles des éléments suffisent. Le reste demande un texte écrit à la main (origins-fr.json).
+function autoOrigin(page) {
+  const m = (page || "").match(/===+\s*Glyph origin\s*===+\n([\s\S]*?)(?=\n=)/);
+  if (!m) return null;
+  const first = m[1].match(/\{\{(Han compound|liushu|Han simp)\|([^{}]*)\}\}/);
+  if (!first || first[1] !== "Han compound") return null;
+  const args = first[2].split("|"), pos = [], named = {};
+  for (const a of args) { const e = a.indexOf("="); if (e > 0) named[a.slice(0, e).trim()] = a.slice(e + 1).trim(); else pos.push(a.trim()); }
+  if (named.ls !== "psc" || pos.length < 2) return null;
+  const p = pos.map((c, i) => [c, named["c" + (i + 1)] || ""]);
+  if (!p.some(x => x[1] === "s") || !p.some(x => x[1] === "p")) return null;
+  return { t: "psc", p };
+}
+
 async function main() {
   const kanjiData = JSON.parse(text(await fetchCached("kanji.json", SRC.kanjiData)));
   const strokes = readJsConst(STROKES, "STROKES");
@@ -72,17 +120,8 @@ async function main() {
   if (missingStrokes.length) throw new Error("Pas de tracé KanjiVG pour : " + missingStrokes.join(" "));
   const inList = new Set(chars);
 
-  // ---------- KRADFILE : composants ----------
-  const kradText = new TextDecoder("euc-jp").decode(zlib.gunzipSync(await fetchCached("kradfile.gz", SRC.kradfile)));
-  const krad = {};
-  for (const line of kradText.split("\n")) {
-    if (line.startsWith("#") || !line.includes(" : ")) continue;
-    const [k, rest] = line.split(" : ");
-    krad[k.trim()] = rest.trim().split(/\s+/);
-  }
-  // L'en-tête de KRADFILE donne les caractères de substitution et le vrai élément Unicode (ex. « 汁 U+2EA1 »).
-  const substitute = {};
-  for (const m of kradText.matchAll(/^#\s+(\S)\s+U\+([0-9A-F]{4,5})\s*$/gmu)) substitute[m[1]] = parseInt(m[2], 16);
+  // ---------- KanjiVG : arbre des éléments de chaque kanji ----------
+  const kvgXml = zlib.gunzipSync(await fetchCached("kanjivg.xml.gz", SRC.kanjivg)).toString("utf8");
 
   // ---------- Unicode : noms des radicaux, et forme « idéogramme » équivalente ----------
   const uniName = {};
@@ -90,14 +129,12 @@ async function main() {
     const [cp, name] = line.split(";");
     if (/RADICAL/.test(name || "")) uniName[parseInt(cp, 16)] = name;
   }
-  const equivalent = {};   // radical (U+2Exx / U+2Fxx) → idéogramme unifié
   const radicalOf = {};    // idéogramme unifié → radical
   for (const line of text(await fetchCached("EquivalentUnifiedIdeograph.txt", SRC.unicodeEquiv)).split("\n")) {
     const m = line.match(/^([0-9A-F]{4,5})(?:\.\.([0-9A-F]{4,5}))?\s*;\s*([0-9A-F]{4,5})/);
     if (!m) continue;
     const to = parseInt(m[3], 16);
     for (let cp = parseInt(m[1], 16); cp <= parseInt(m[2] || m[1], 16); cp++) {
-      equivalent[cp] = to;
       if (!(to in radicalOf) || /KANGXI/.test(uniName[cp] || "")) radicalOf[to] = cp;
     }
   }
@@ -105,21 +142,79 @@ async function main() {
   const radicalName = cp => (uniName[cp] || "")
     .replace(/^(CJK|KANGXI) RADICAL /, "").replace(/ (ONE|TWO|THREE|FOUR)$/, "").replace(/^(C-|J-)?SIMPLIFIED /, "").toLowerCase();
 
-  // Composant tel qu'affiché : le vrai élément si KRADFILE utilise un substitut, sinon le caractère lui-même.
+  // Radical : un caractère des blocs « radicaux » d'Unicode, ou un idéogramme qui en est l'équivalent.
+  const radicalCp = c => { const cp = c.codePointAt(0); return cp >= 0x2E80 && cp <= 0x2FDF ? cp : radicalOf[cp]; };
+  const isRadical = c => radicalCp(c) !== undefined;
+
+  // Nom d'un composant qui n'est pas dans la liste : le nom officiel du radical dans Unicode si c'en est un
+  // (« step » pour 彳), sinon le premier sens KANJIDIC. Sinon pas de nom (on n'en invente pas).
   const componentNames = {};
   function component(c) {
-    let cp = substitute[c], shown = c;
-    if (cp !== undefined) shown = String.fromCodePoint(equivalent[cp] || cp);
-    else cp = radicalOf[c.codePointAt(0)];
-    // Nom : le nom officiel du radical dans Unicode si c'en est un (« step » pour 彳),
-    // sinon le premier sens KANJIDIC.
-    if (!inList.has(shown) && !componentNames[shown]) {
-      const kd = kanjiData[shown];
+    if (!inList.has(c) && !componentNames[c]) {
+      const cp = radicalCp(c), kd = kanjiData[c];
       const meaning = kd && kd.meanings && kd.meanings.find(m => !/radical/i.test(m));
-      if (cp !== undefined && radicalName(cp)) componentNames[shown] = radicalName(cp);
-      else if (meaning) componentNames[shown] = meaning.toLowerCase();
+      if (cp !== undefined && radicalName(cp)) componentNames[c] = radicalName(cp);
+      else if (meaning) componentNames[c] = meaning.toLowerCase();
     }
-    return shown;
+    return c;
+  }
+
+  // Arbre KanjiVG d'un kanji : groupes <g> (élément, forme d'origine, morceau) et nombre de traits de chacun.
+  const kvgAttr = (s, a) => (s.match(new RegExp(a + '="([^"]*)"')) || [])[1];
+  function kvgTree(k) {
+    const id = k.codePointAt(0).toString(16).padStart(5, "0");
+    const i = kvgXml.indexOf(`<kanji id="kvg:kanji_${id}">`);
+    if (i < 0) return null;
+    const block = kvgXml.slice(i, kvgXml.indexOf("</kanji>", i));
+    const root = { children: [], strokes: 0 }, stack = [root];
+    for (const m of block.matchAll(/<g\b([^>]*)>|<\/g>|<path\b/g)) {
+      if (m[0] === "</g>") { stack.pop(); continue; }
+      if (m[0] === "<path") { stack.forEach(n => n.strokes++); continue; }
+      const n = { strokes: 0, el: kvgAttr(m[1], "kvg:element"), orig: kvgAttr(m[1], "kvg:original"), part: kvgAttr(m[1], "kvg:part"), children: [] };
+      stack[stack.length - 1].children.push(n);
+      stack.push(n);
+    }
+    return root.children[0];
+  }
+
+  // Découpe en kanji qu'on connaît : 働 → 人 動, 議 → 言 義, 曜 → 日 羽 隹.
+  // - Une forme réduite est montrée sous son kanji quand il est dans la liste (亻 → 人, 氵 → 水).
+  // - On descend dans un élément tant que ce n'est ni un kanji de la liste ni un radical (翟 → 羽 隹),
+  //   et seulement si ses sous-éléments couvrent tous ses traits.
+  // - Un élément coupé en morceaux (kvg:part) ne compte qu'une fois.
+  // - Si KanjiVG ne couvre pas tous les traits du kanji, ne le découpe pas, ou seulement en traits isolés
+  //   (三 = 一 一 一, 九 = 丿 乙) : [k] (pas de découpe).
+  function decompose(k) {
+    const t = kvgTree(k);
+    if (!t || !t.children.length) return [k];
+    const named = c => c.orig && inList.has(c.orig) ? c.orig : c.el;
+    const covered = node => node.children.reduce((n, c) => n + c.strokes, 0) === node.strokes
+      && node.children.every(c => named(c) || covered(c));
+    if (!covered(t)) return [k];
+    const out = [], split = new Set();
+    const walk = node => node.children.forEach(c => {
+      const name = named(c);
+      if (!name || name === k) return walk(c);
+      if (c.part) { if (split.has(name)) return; split.add(name); }
+      if (inList.has(name) || isRadical(name) || !c.children.length || !covered(c)) out.push({ name, strokes: c.strokes });
+      else walk(c);
+    });
+    walk(t);
+    return out.some(x => x.strokes > 1) ? out.map(x => x.name) : [k];
+  }
+
+  // ---------- Wiktionary : origine du caractère ----------
+  const wikt = await fetchWiktionary(chars);
+  const originsFr = JSON.parse(fs.readFileSync(ORIGINS_FR, "utf8"));
+  const origins = {};
+  const originStats = { written: 0, auto: 0, none: 0 };
+  for (const k of chars) {
+    const o = originsFr[k] || autoOrigin(wikt[k]);
+    if (!o) { originStats.none++; continue; }
+    originsFr[k] ? originStats.written++ : originStats.auto++;
+    (o.p || []).forEach(([c]) => component(c));
+    if (o.f) component(o.f);
+    origins[k] = o;
   }
 
   // ---------- Kanjium : phonétique et kanji d'aspect proche ----------
@@ -164,7 +259,7 @@ async function main() {
   const stats = { similarKanjium: 0, similarYencken: 0, phonetic: 0, family: 0 };
   const rows = chars.map(k => {
     const d = kanjiData[k];
-    const comps = (krad[k] || [k]).map(component);
+    const comps = decompose(k).map(component);
     const p = phoneticOf[k];
     const phonetic = p ? p + "|" + (phoneticReading[p] || "") : "";
     const family = p ? (byPhonetic[p] || []).filter(x => x !== k).slice(0, MAX_FAMILY).join("") : "";
@@ -198,8 +293,8 @@ async function main() {
 // - niveauJLPT    : listes JLPT de Jonathan Waller (tanos.co.uk), via kanji-data (David Gouveia, MIT).
 // - nbTraits      : nombre de tracés KanjiVG (Ulrich Apel, CC BY-SA 3.0) dans public/data/strokes.js.
 // - sens, lectures: KANJIDIC (EDRDG, CC BY-SA 4.0), via kanji-data. ${MAX_MEANINGS} sens et ${MAX_READINGS} lectures au plus.
-// - composants    : KRADFILE (EDRDG, CC BY-SA 4.0). Les caractères de substitution de KRADFILE sont remplacés
-//                   par l'élément réel, d'après la table de correspondance de l'en-tête de KRADFILE.
+// - composants    : découpe KanjiVG (Ulrich Apel, CC BY-SA 3.0) jusqu'aux kanji de la liste ou aux radicaux
+//                   (亻 montré 人, 氵 montré 水 : forme d'origine donnée par KanjiVG). [kanji] = pas de découpe.
 // - niveauWaniKani: WaniKani via kanji-data ; 0 = absent. Sert seulement à savoir si le lien WaniKani existe.
 // - phonétique    : « composant|lecture », Kanjium (CC BY-SA 4.0), fichiers kanjidict.txt et phonetics.txt.
 // - famille       : kanji de la liste qui partagent le même composant phonétique (calculé depuis Kanjium).
@@ -207,17 +302,29 @@ async function main() {
 //                   à défaut, Lars Yencken (2010), « Orthographic support for passing the reading hurdle
 //                   in Japanese », thèse, Univ. de Melbourne — distance d'édition des traits (CC BY 3.0),
 //                   score ≥ ${YENCKEN_MIN_SCORE}, ${MAX_SIMILAR} au plus.
-// COMPONENT_NAMES : noms des composants qui ne sont pas dans la liste : nom officiel du radical dans Unicode
+// COMPONENT_NAMES : noms des composants (et des éléments des origines) qui ne sont pas dans la liste : nom officiel du radical dans Unicode
 //                   (UnicodeData.txt), sinon premier sens KANJIDIC (via kanji-data).
 `;
   const out = header + "const KANJI = [\n" + rows.map(r => "  " + JSON.stringify(r)).join(",\n") + "\n];\n\n"
     + "const COMPONENT_NAMES = " + JSON.stringify(componentNames, null, 0).replace(/,"/g, ',\n  "').replace(/^\{/, "{\n  ").replace(/\}$/, "\n}") + ";\n";
   fs.writeFileSync(OUT, out);
 
+  fs.writeFileSync(OUT_ORIGINS, `// FICHIER GÉNÉRÉ par scripts/build-data.js — ne pas modifier à la main : modifier scripts/origins-fr.json.
+//
+// Origine de chaque kanji, d'après la section « Glyph origin » du Wiktionary anglais (CC BY-SA 4.0).
+// kanji → { t: type, f: forme ancienne, p: [[élément, rôle]], x: explication en français }
+// - t : p pictogramme, i symbole, ic idéogramme composé, psc idéophonogramme, ? origine incertaine.
+// - rôle (psc) : s donne le sens, p donne le son.
+// - x : traduction / résumé en français, écrit à la main dans scripts/origins-fr.json. Sans x, seulement
+//   ce que le script lit tout seul dans Wiktionary (type et éléments d'un idéophonogramme).
+const ORIGINS = {
+` + Object.entries(origins).map(([k, o]) => "  " + JSON.stringify(k) + ": " + JSON.stringify(o)).join(",\n") + "\n};\n");
+
   const noName = new Set();
   rows.forEach(r => r[6].forEach(c => { if (!inList.has(c) && !componentNames[c]) noName.add(c); }));
   console.log(`${rows.length} kanji écrits dans ${path.relative(ROOT, OUT)}`);
   console.log(`similaires : ${stats.similarKanjium} (Kanjium) + ${stats.similarYencken} (Yencken) | phonétique : ${stats.phonetic} | famille : ${stats.family}`);
+  console.log(`origines : ${originStats.written} écrites en français + ${originStats.auto} automatiques, ${originStats.none} sans (${path.relative(ROOT, OUT_ORIGINS)})`);
   console.log(`noms de composants : ${Object.keys(componentNames).length} | composants sans nom : ${noName.size} ${[...noName].join(" ")}`);
 }
 

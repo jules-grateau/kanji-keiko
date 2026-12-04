@@ -15,7 +15,7 @@ function kanjiInfo(char) {
 
 // Nom d'un composant : premier sens si c'est un kanji de la liste, sinon le nom fourni par les données
 // (COMPONENT_NAMES, data/kanji.js : nom officiel du radical dans Unicode, ou sens KANJIDIC).
-// Quelques éléments de KRADFILE (ノ, ｜, ハ…) n'ont pas de nom sourcé : on n'en invente pas.
+// Quelques éléments (𠂉, マ…) n'ont pas de nom sourcé : on n'en invente pas.
 function componentName(c) {
   const r = KANJI_BY_CHAR[c];
   return r ? r[3][0].toLowerCase() : (COMPONENT_NAMES[c] || "");
