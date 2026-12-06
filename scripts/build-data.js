@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Construit public/data/kanji.js et public/data/origins.js à partir de sources publiques et documentées.
+// Construit public/data/kanji.js, public/data/origins.js et public/data/words.js à partir de sources publiques et documentées.
 // Chaque colonne indique sa source et sa licence (en tête du fichier généré, et dans public/js/sources.js).
 //
 //   node scripts/build-data.js
@@ -18,6 +18,7 @@ const zlib = require("zlib");
 const ROOT = path.join(__dirname, "..");
 const OUT = path.join(ROOT, "public/data/kanji.js");
 const OUT_ORIGINS = path.join(ROOT, "public/data/origins.js");
+const OUT_WORDS = path.join(ROOT, "public/data/words.js");
 const ORIGINS_FR = path.join(__dirname, "origins-fr.json");   // origines rédigées en français, à la main
 const STROKES = path.join(ROOT, "public/data/strokes.js");
 const CACHE = path.join(os.tmpdir(), "kanji-keiko-sources");
@@ -40,6 +41,12 @@ const SRC = {
   // Unicode : noms officiels des radicaux, et correspondance radical → idéogramme.
   unicodeData: "https://www.unicode.org/Public/UCD/latest/ucd/UnicodeData.txt",
   unicodeEquiv: "https://www.unicode.org/Public/UCD/latest/ucd/EquivalentUnifiedIdeograph.txt",
+  // JMdict (EDRDG) : mots, lectures, sens anglais, et marques de fréquence (nfXX, ichi1, news1…).
+  jmdict: "http://ftp.edrdg.org/pub/Nihongo/JMdict_e.gz",
+  // JmdictFurigana (Doublevil) : découpe des lectures de JMdict kanji par kanji (夏休み = なつ|やす|み). Version figée.
+  jmdictFurigana: "https://github.com/Doublevil/JmdictFurigana/releases/download/2.3.1%2B2026-11-25/JmdictFurigana.json.tar.gz",
+  // Listes de vocabulaire JLPT (Jonathan Waller), mises en CSV par open-anki-jlpt-decks. Version figée.
+  jlptVocab: n => `https://raw.githubusercontent.com/jamsinclair/open-anki-jlpt-decks/1ad66734417aca9dbcca6b2d5ee440cb13ab3ba0/src/n${n}.csv`,
 };
 
 const MAX_MEANINGS = 3;        // sens gardés par kanji
@@ -47,6 +54,8 @@ const MAX_READINGS = 4;        // lectures on et kun gardées
 const MAX_SIMILAR = 3;         // kanji « à ne pas confondre »
 const YENCKEN_MIN_SCORE = 0.7; // en dessous, les rapprochements calculés sont trop lointains
 const MAX_FAMILY = 8;          // kanji de la même famille phonétique
+const MAX_WORDS = 3;           // mots courants par kanji
+const MAX_GLOSSES = 2;         // sens anglais gardés par mot
 
 async function fetchCached(name, url) {
   fs.mkdirSync(CACHE, { recursive: true });
@@ -106,6 +115,90 @@ function autoOrigin(page) {
   const p = pos.map((c, i) => [c, named["c" + (i + 1)] || ""]);
   if (!p.some(x => x[1] === "s") || !p.some(x => x[1] === "p")) return null;
   return { t: "psc", p };
+}
+
+// Archive .tar.gz qui ne contient qu'un fichier JSON : en-têtes tar de 512 octets, taille en octal.
+function untarJson(buf) {
+  const tar = zlib.gunzipSync(buf);
+  for (let o = 0; o + 512 <= tar.length;) {
+    const name = tar.toString("utf8", o, o + 100).replace(/\0[\s\S]*$/, "");
+    const size = parseInt(tar.toString("ascii", o + 124, o + 136).replace(/\0[\s\S]*$/, "").trim() || "0", 8);
+    if (name.endsWith(".json")) return JSON.parse(tar.toString("utf8", o + 512, o + 512 + size).replace(/^﻿/, ""));
+    o += 512 + Math.ceil(size / 512) * 512;
+  }
+  throw new Error("Pas de fichier JSON dans l'archive");
+}
+
+// ---------- Mots courants de chaque kanji ----------
+// Candidats : toutes les écritures en kanji de JMdict (sauf formes rares ou irrégulières), avec la lecture
+// la plus courante, découpée kanji par kanji par JmdictFurigana. Score (plus petit = mieux) :
+// - mot des listes JLPT : (5 - niveau) × 6 (N5 = 0, N1 = 24) ; sinon 30 + bande de fréquence JMdict / 2 ;
+// - pénalités : autre kanji hors liste, kanji d'un niveau plus difficile, lecture qui couvre plusieurs kanji
+//   (今日 = きょう), mot long, mot d'habitude écrit en kana.
+// On garde les MAX_WORDS meilleurs, en préférant des lectures différentes du kanji (休み, 休暇).
+function buildWords(jmdictXml, furigana, jlptCsv, level) {
+  const furOf = new Map(furigana.map(f => [f.text + "|" + f.reading, f.furigana]));
+  const jlpt = new Map();
+  jlptCsv.forEach((csv, i) => csv.split("\n").slice(1).forEach(line => {
+    const [ex, rd] = line.split(",");
+    if (ex && rd) jlpt.set(ex + "|" + rd, 5 - i);
+  }));
+  const rank = pri => { const nf = pri.find(p => /^nf\d+/.test(p)); return nf ? +nf.slice(2) : pri.length ? 30 : 99; };
+  const norm = rt => rt.normalize("NFD").replace(/[゙゚]/g, "").replace(/っ$/, "");   // ひと = びと, がっ = がく
+
+  const byKanji = {};
+  for (const m of jmdictXml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)) {
+    const e = m[1];
+    const sense = e.match(/<sense>([\s\S]*?)<\/sense>/);
+    if (!sense) continue;
+    const glosses = [...sense[1].matchAll(/<gloss[^>]*>([^<]+)/g)].map(g => g[1]).slice(0, MAX_GLOSSES);
+    const usuallyKana = /<misc>&uk;/.test(sense[1]);
+    const rebs = [...e.matchAll(/<r_ele>([\s\S]*?)<\/r_ele>/g)].map(x => ({
+      text: x[1].match(/<reb>([^<]+)/)[1], restr: [...x[1].matchAll(/<re_restr>([^<]+)/g)].map(y => y[1]),
+      ok: !/<re_nokanji/.test(x[1]) && !/<re_inf>&(ik|ok|rk|sk);/.test(x[1]), pri: /<re_pri>/.test(x[1]) }));
+    for (const x of e.matchAll(/<k_ele>([\s\S]*?)<\/k_ele>/g)) {
+      if (/<ke_inf>&(iK|ik|oK|rK|sK);/.test(x[1])) continue;
+      const text = x[1].match(/<keb>([^<]+)/)[1];
+      const pri = [...x[1].matchAll(/<ke_pri>([^<]+)/g)].map(y => y[1]);
+      const rs = rebs.filter(r => r.ok && (!r.restr.length || r.restr.includes(text)));
+      const inJlpt = rs.filter(r => jlpt.has(text + "|" + r.text));
+      const chars = [...text];
+      const unknown = chars.some(c => level[c] === undefined && /\p{sc=Han}/u.test(c));
+      for (const r of inJlpt.length ? inJlpt : [rs.find(r => r.pri) || rs[0]].filter(Boolean)) {
+        const segs = furOf.get(text + "|" + r.text);
+        if (!segs) continue;
+        const jl = jlpt.get(text + "|" + r.text);
+        for (const c of new Set(chars)) {
+          if (level[c] === undefined) continue;
+          const seg = segs.find(s => s.rt && [...s.ruby].includes(c));
+          if (!seg) continue;
+          const harder = chars.filter(y => level[y] < level[c]).length;
+          const score = (jl ? (5 - jl) * 6 : 30 + rank(pri) / 2) + chars.length * 0.5 + (usuallyKana ? 20 : 0)
+            + (unknown ? 40 : 0) + harder * 8 + ([...seg.ruby].length > 1 ? 15 : 0) + Math.max(0, chars.length - 3) * 6;
+          (byKanji[c] = byKanji[c] || []).push({ text, rt: seg.rt, segs, score, glosses });
+        }
+      }
+    }
+  }
+
+  const words = {};
+  for (const [c, all] of Object.entries(byKanji)) {
+    all.sort((a, b) => a.score - b.score);
+    const out = [];
+    while (out.length < MAX_WORDS) {
+      let best = null, bestScore = Infinity;
+      for (const w of all) {
+        if (out.some(o => o.text === w.text)) continue;
+        const s = w.score + (out.some(o => norm(o.rt) === norm(w.rt)) ? 12 : 0);
+        if (s < bestScore) { bestScore = s; best = w; }
+      }
+      if (!best) break;
+      out.push(best);
+    }
+    // Un mot = [morceaux, sens] ; morceau = "kana" ou [kanji, lecture].
+    words[c] = out.map(w => [w.segs.map(s => s.rt ? [s.ruby, s.rt] : s.ruby), w.glosses.join(", ")]);
+  }
+  return words;
 }
 
 async function main() {
@@ -320,11 +413,29 @@ async function main() {
 const ORIGINS = {
 ` + Object.entries(origins).map(([k, o]) => "  " + JSON.stringify(k) + ": " + JSON.stringify(o)).join(",\n") + "\n};\n");
 
+  // ---------- Mots courants ----------
+  const level = Object.fromEntries(chars.map(k => [k, kanjiData[k].jlpt_new]));
+  const words = buildWords(
+    zlib.gunzipSync(await fetchCached("JMdict_e.gz", SRC.jmdict)).toString("utf8"),
+    untarJson(await fetchCached("JmdictFurigana.json.tar.gz", SRC.jmdictFurigana)),
+    await Promise.all([5, 4, 3, 2, 1].map(async n => text(await fetchCached(`jlpt-n${n}.csv`, SRC.jlptVocab(n))))),
+    level);
+  fs.writeFileSync(OUT_WORDS, `// FICHIER GÉNÉRÉ par scripts/build-data.js — ne pas modifier à la main, relancer le script.
+//
+// Mots courants de chaque kanji (${MAX_WORDS} au plus) : kanji → [[morceaux, sens], …]
+// morceau = "kana" ou [kanji, lecture] (furigana au-dessus de ces kanji).
+// - Mots, lectures, sens anglais (${MAX_GLOSSES} au plus, 1er sens) et fréquence : JMdict (EDRDG, CC BY-SA 4.0).
+// - Découpe des furigana kanji par kanji : JmdictFurigana (Doublevil, CC BY-SA 4.0).
+// - Priorité aux mots des listes de vocabulaire JLPT de Jonathan Waller (CC BY), via open-anki-jlpt-decks (MIT).
+const WORDS = {
+` + chars.filter(k => words[k]).map(k => "  " + JSON.stringify(k) + ": " + JSON.stringify(words[k])).join(",\n") + "\n};\n");
+
   const noName = new Set();
   rows.forEach(r => r[6].forEach(c => { if (!inList.has(c) && !componentNames[c]) noName.add(c); }));
   console.log(`${rows.length} kanji écrits dans ${path.relative(ROOT, OUT)}`);
   console.log(`similaires : ${stats.similarKanjium} (Kanjium) + ${stats.similarYencken} (Yencken) | phonétique : ${stats.phonetic} | famille : ${stats.family}`);
   console.log(`origines : ${originStats.written} écrites en français + ${originStats.auto} automatiques, ${originStats.none} sans (${path.relative(ROOT, OUT_ORIGINS)})`);
+  console.log(`mots courants : ${chars.filter(k => words[k]).length} kanji (${path.relative(ROOT, OUT_WORDS)})`);
   console.log(`noms de composants : ${Object.keys(componentNames).length} | composants sans nom : ${noName.size} ${[...noName].join(" ")}`);
 }
 

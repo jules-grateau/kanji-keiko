@@ -66,8 +66,9 @@ function nextCard() {
   $("mean").textContent = k.meanings.map(m => m.toLowerCase()).join(" · ");
   $("readings").innerHTML = k.on.map(x => `<span class="pill on"><em>音</em>${esc(toKatakana(x))}</span>`)
     .concat(k.kun.map(x => `<span class="pill kun"><em>訓</em>${esc(formatKun(x))}</span>`))
-    .join("");
-  setHidden("readings", settings.hard);   // mode difficile : sens seul
+    .join("") + `<div class="words" id="words"></div>`;
+  renderWords(k.char, false);
+  setHidden("readings", settings.hard);   // mode difficile : sens seul (mots compris, ils donneraient les lectures)
   renderCardSources(k.char, false);
 
   setHidden("result", true);
@@ -100,6 +101,7 @@ function showDiscovery(char) {
   setHidden("result", false);
   setHidden("story", false);
   setHidden("nextrow", false);
+  renderWords(char, true);
   renderStrokes(char);
   showStrokeGuide(char);
   renderExplanation(char);
@@ -167,6 +169,7 @@ function reveal() {
   setHidden("checkrow", true);
   $("workspace").classList.add("revealed");
   setHidden("readings", false);
+  renderWords(char, true);
   renderStrokes(char);
   showAnswerOverlay(char);
   renderExplanation(char);
@@ -318,6 +321,21 @@ function next() {
 // Section « Décortiquer ce kanji » : composants, famille phonétique, kanji à ne pas confondre,
 // liens vers des astuces écrites par des humains, et note perso.
 // Famille phonétique : « [青] セイ — 青 donne le son de 晴 », puis les kanji de la famille et leur lecture on.
+// Mots courants (data/words.js). Avant Vérifier : en hiragana seulement, sinon le mot montrerait le kanji
+// à écrire ; la partie lue par ce kanji est en couleur. Ensuite : kanji + furigana, ce kanji en couleur.
+function renderWords(char, revealed) {
+  const words = WORDS[char] || [];
+  $("words").innerHTML = words.map(([parts, mean]) => {
+    const jp = parts.map(p => {
+      if (typeof p === "string") return esc(p);
+      const [kanji, kana] = p, hit = kanji.includes(char) ? ' class="hit"' : "";
+      return revealed ? `<ruby${hit}>${esc(kanji)}<rt>${esc(kana)}</rt></ruby>` : `<span${hit}>${esc(kana)}</span>`;
+    }).join("");
+    return `<div class="word"><span class="jp${revealed ? "" : " kana"}">${jp}</span><span class="w-mean">${esc(mean)}</span></div>`;
+  }).join("");
+  setHidden("words", !words.length);
+}
+
 function renderPhonetic(k) {
   const p = phoneticFamily(k);
   setHidden("phon", !p || !p.family.length);

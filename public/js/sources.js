@@ -1,7 +1,7 @@
 // Sources des données et licences : la ligne « Sources » sous chaque carte et la page « Sources et licences ».
 // Tout est décrit ici, une seule fois.
 //
-// data/kanji.js est généré par scripts/build-data.js, qui télécharge chaque source ci-dessous ;
+// data/kanji.js, origins.js et words.js sont générés par scripts/build-data.js, qui télécharge chaque source ci-dessous ;
 // data/strokes.js vient de KanjiVG. L'en-tête de chaque fichier de données détaille colonne par colonne.
 
 const SOURCES = {
@@ -25,7 +25,22 @@ const SOURCES = {
     author: "Jonathan Waller (tanos.co.uk)",
     license: "non précisée",
     url: "http://www.tanos.co.uk/jlpt/",
-    used: "niveau JLPT (N5 à N1) de chaque kanji",
+    used: "niveau JLPT (N5 à N1) de chaque kanji ; mots courants : priorité aux mots des listes de vocabulaire "
+      + "JLPT (mises en CSV par open-anki-jlpt-decks, MIT)",
+  },
+  jmdict: {
+    name: "JMdict", short: "JMdict",
+    author: "Electronic Dictionary Research and Development Group (EDRDG)",
+    license: "CC BY-SA 4.0", licenseUrl: "https://www.edrdg.org/edrdg/licence.html",
+    url: "https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project",
+    used: "mots courants de chaque kanji : écriture, lecture, sens anglais et fréquence",
+  },
+  jmdictFurigana: {
+    name: "JmdictFurigana", short: "JmdictFurigana",
+    author: "Doublevil",
+    license: "CC BY-SA 4.0", licenseUrl: "https://github.com/Doublevil/JmdictFurigana#license",
+    url: "https://github.com/Doublevil/JmdictFurigana",
+    used: "furigana des mots courants, kanji par kanji (夏休み = なつ・やす・み)",
   },
   wiktionary: {
     name: "Wiktionary — Glyph origin", short: "Wiktionary",
@@ -87,6 +102,7 @@ const sourceLink = (key, label) => {
 function renderCardSources(char, revealed) {
   const k = kanjiInfo(char);
   const parts = [sourceLink("kanjidic", "sens et lectures"), sourceLink("jlpt", "niveau")];
+  if (WORDS[char]) parts.push(sourceLink("jmdict", "mots") + " / " + sourceLink("jmdictFurigana", "").trim());
   if (revealed) {
     parts.push(sourceLink("kanjivg", "ordre des traits"));
     if (!isElementary(k)) parts.push(sourceLink("kanjivg", "découpe") + " / " + sourceLink("unicode", "").trim());

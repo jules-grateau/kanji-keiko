@@ -220,6 +220,17 @@ textarea { width: 100%; resize: vertical; }
 .pill.on { color: var(--indigo); border-color: var(--indigo); }
 .pill.kun { color: var(--ochre); border-color: var(--ochre); }
 
+/* Mots courants, sous les lectures. Même hauteur de ligne en kana et en kanji + furigana :
+   la place des furigana est réservée (padding-top), la carte ne saute pas à Vérifier. */
+.words { flex-basis: 100%; display: grid; grid-template-columns: max-content 1fr; gap: 2px 16px; align-items: end; margin-top: 4px; }
+.word { display: contents; }
+.words .jp { font-size: 22px; line-height: 1.1; padding-top: 13px; white-space: nowrap; }
+.words .jp.kana { font-size: 19px; }
+.words .hit { color: var(--indigo); font-weight: 700; }
+.words rt { font-size: 11px; font-family: system-ui, sans-serif; color: var(--muted, #777); font-weight: 400; }
+.words .hit rt { color: var(--indigo); }
+.w-mean { color: var(--muted, #666); font-size: 14px; padding-bottom: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* Zone de travail : après Vérifier, tracé à gauche (2/3) et deux carrés empilés à droite (1/3) ;
    avec ce ratio, les deux carrés font ensemble la hauteur du tracé.
    Pendant le dessin, le tracé est seul et centré, à la même taille (pas de saut à l'affichage). */
