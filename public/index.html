@@ -136,6 +136,21 @@
     <div class="ask-btns"><button class="primary" id="leaveSave">Sauvegarder</button><button class="ghost" id="leaveDiscard">Ne pas sauvegarder</button></div>
     <button class="link" id="leaveStay">Rester</button>
   </dialog>
+  <!-- Clé API WaniKani, synchronisée avec le compte (js/wanikani.js) -->
+  <div class="panel" id="wkPanel">
+    <h3>WaniKani</h3>
+    <p class="note">Avec ta clé, chaque kanji montre ses radicaux et moyens mnémotechniques WaniKani, et en premier les mots que tu as appris sur WaniKani.
+      Crée une clé sur <a href="https://www.wanikani.com/settings/personal_access_tokens" target="_blank" rel="noopener noreferrer">wanikani.com ↗</a> (la lecture seule suffit).</p>
+    <div class="row wk-form" id="wkForm">
+      <input type="text" id="wkKey" autocomplete="off" spellcheck="false" placeholder="Clé API WaniKani" aria-label="Clé API WaniKani">
+      <button class="ghost" id="wkConnect">Connecter</button>
+    </div>
+    <div id="wkConnected" class="hide">
+      <p class="note" id="wkState"></p>
+      <div class="row"><button class="ghost" id="wkRefresh">Mettre à jour</button><button class="link" id="wkForget">Oublier la clé</button></div>
+    </div>
+    <p class="notice error hide" id="wkError"></p>
+  </div>
   <div class="panel">
     <h3>Données</h3>
     <div class="row"><button class="ghost" id="export">Exporter ma progression</button><label class="ghost" style="cursor:pointer">Importer<input type="file" id="import" accept="application/json" hidden></label></div>
@@ -280,6 +295,7 @@
 <script src="js/catalog.js"></script>
 <script src="js/pad.js"></script>
 <script src="js/stroke-order.js"></script>
+<script src="js/wanikani.js"></script>
 <script src="js/session.js"></script>
 <script src="js/tablet.js"></script>
 <script src="js/main.js"></script>

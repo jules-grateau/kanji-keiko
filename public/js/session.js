@@ -323,15 +323,17 @@ function next() {
 // Famille phonétique : « [青] セイ — 青 donne le son de 晴 », puis les kanji de la famille et leur lecture on.
 // Mots courants (data/words.js). Avant Vérifier : en hiragana seulement, sinon le mot montrerait le kanji
 // à écrire ; la partie lue par ce kanji est en couleur. Ensuite : kanji + furigana, ce kanji en couleur.
+// Avec une clé WaniKani : les mots WaniKani (js/wanikani.js), avec leur étape SRS ou « à apprendre ».
 function renderWords(char, revealed) {
-  const words = WORDS[char] || [];
-  $("words").innerHTML = words.map(([parts, mean]) => {
-    const jp = parts.map(p => {
+  const words = wkWords(char) || (WORDS[char] || []).map(([parts, mean]) => ({ parts, mean }));
+  $("words").innerHTML = words.map(w => {
+    const jp = w.parts.map(p => {
       if (typeof p === "string") return esc(p);
       const [kanji, kana] = p, hit = kanji.includes(char) ? ' class="hit"' : "";
       return revealed ? `<ruby${hit}>${esc(kanji)}<rt>${esc(kana)}</rt></ruby>` : `<span${hit}>${esc(kana)}</span>`;
     }).join("");
-    return `<div class="word"><span class="jp${revealed ? "" : " kana"}">${jp}</span><span class="w-mean">${esc(mean)}</span></div>`;
+    return `<div class="word"><span class="jp${revealed ? "" : " kana"}">${jp}</span><span class="w-mean">${esc(w.mean)}</span>`
+      + `<span class="w-tag">${wkWordTag(w)}</span></div>`;
   }).join("");
   setHidden("words", !words.length);
 }
@@ -362,7 +364,9 @@ const ORIGIN_TYPES = {
 // Un élément de l'origine, avec son nom s'il en a un.
 const originPart = c => { const n = componentName(c); return `<b class="jp">${esc(c)}</b>${n ? " " + esc(n) : ""}`; };
 
+// Avec une clé WaniKani et un kanji présent sur WaniKani : radicaux et mnémos WaniKani à la place (js/wanikani.js).
 function renderStory(k) {
+  if (wkRenderStory(k.char)) return;
   $("comps").innerHTML = isElementary(k) ? ""
     : k.components.map(c => `<div class="comp"><b>${esc(c)}</b><span>${esc(componentName(c) || "—")}</span></div>`).join('<span class="plus">+</span>');
   setHidden("comps", isElementary(k));

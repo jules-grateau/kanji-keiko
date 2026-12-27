@@ -222,7 +222,7 @@ textarea { width: 100%; resize: vertical; }
 
 /* Mots courants, sous les lectures. Même hauteur de ligne en kana et en kanji + furigana :
    la place des furigana est réservée (padding-top), la carte ne saute pas à Vérifier. */
-.words { flex-basis: 100%; display: grid; grid-template-columns: max-content 1fr; gap: 2px 16px; align-items: end; margin-top: 4px; }
+.words { flex-basis: 100%; display: grid; grid-template-columns: max-content 1fr auto; gap: 2px 16px; align-items: end; margin-top: 4px; }
 .word { display: contents; }
 .words .jp { font-size: 22px; line-height: 1.1; padding-top: 13px; white-space: nowrap; }
 .words .jp.kana { font-size: 19px; }
@@ -489,6 +489,43 @@ summary { cursor: pointer; color: var(--muted); font-size: 13px; letter-spacing:
 .origin-text { margin: 6px 0 0 !important; font-size: 16px; line-height: 1.45; }
 .origin-text .jp { font-size: 1.25em; }
 .story textarea { margin-top: 10px; }
+
+/* WaniKani (js/wanikani.js) : étape SRS des mots, radicaux et moyens mnémotechniques */
+.w-tag { font-size: 12px; padding-bottom: 3px; white-space: nowrap; text-align: right; }
+.wk-stage.app { color: #dd0093; }
+.wk-stage.guru { color: #882d9e; }
+.wk-stage.master { color: #294ddb; }
+.wk-stage.enl { color: #0093dd; }
+.wk-stage.burn { color: var(--muted); }
+.wk-todo { color: var(--muted); }
+.wk-rad-img { width: 1em; height: 1em; vertical-align: -0.1em; }
+.wk-label { margin: 10px 0 0 !important; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.wk-label + .origin-text { margin-top: 2px !important; }
+.origin .wk-radical, .origin-text .wk-radical { color: #00a1f1; }
+.origin-text .wk-kanji { color: #f100a1; font-weight: 600; }
+.origin-text .wk-vocabulary { color: #a100f1; font-weight: 600; }
+.origin-text .wk-reading, .origin-text .wk-meaning { font-weight: 700; }
+.origin-text .wk-ja { font-family: "Shippori Mincho", serif; }
+.wk-hint { border: 0; padding: 0; margin: 4px 0 0; }
+.wk-hint summary { font-size: 12px; }
+.wk-hint p { margin: 4px 0 0 !important; font-size: 14px; color: var(--muted); line-height: 1.45; }
+.wk-form input { flex: 1; min-width: 0; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
+/* Thème sombre : couleurs WaniKani éclaircies pour rester lisibles */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .wk-rad-img { filter: invert(1); }
+  :root:not([data-theme="light"]) .wk-stage.app { color: #ff6ccf; }
+  :root:not([data-theme="light"]) .wk-stage.guru { color: #c98be0; }
+  :root:not([data-theme="light"]) .wk-stage.master { color: #8aa0ff; }
+  :root:not([data-theme="light"]) .wk-stage.enl { color: #4cc3f7; }
+  :root:not([data-theme="light"]) .origin-text .wk-vocabulary { color: #c97dff; }
+}
+:root[data-theme="dark"] .wk-rad-img { filter: invert(1); }
+:root[data-theme="dark"] .wk-stage.app { color: #ff6ccf; }
+:root[data-theme="dark"] .wk-stage.guru { color: #c98be0; }
+:root[data-theme="dark"] .wk-stage.master { color: #8aa0ff; }
+:root[data-theme="dark"] .wk-stage.enl { color: #4cc3f7; }
+:root[data-theme="dark"] .origin-text .wk-vocabulary { color: #c97dff; }
+
 .comp {
   border: 1px solid var(--line);
   border-radius: 10px;

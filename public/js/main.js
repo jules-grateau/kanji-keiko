@@ -8,6 +8,7 @@ initAccount();
 initPad();
 initSession();
 initTablet();
+initWanikani();
 renderHome();
 initSync();
 

@@ -45,11 +45,12 @@ const KEY_NOTES = "kanji-notes-v1";
 // (L'ancien réglage `lv`, niveaux choisis, est volontairement oublié : tout le monde repart sur N5 → N1.)
 // Ils suivent le compte (synchro) : `t` = date du dernier changement, le plus récent gagne.
 function normalizeSettings(s) {
-  if (!s) return { skip: [], goal: 10, hard: false, t: 0 };   // valeurs par défaut : le serveur l'emporte
+  if (!s) return { skip: [], goal: 10, hard: false, wk: "", t: 0 };   // valeurs par défaut : le serveur l'emporte
   return {
     skip: Array.isArray(s.skip) ? s.skip.filter(n => LEVELS.includes(n)) : [],
     goal: isValidGoal(s.goal) ? s.goal : isValidGoal(s.n) ? s.n : 10,   // n : ancien « par session »
     hard: !!s.hard,
+    wk: typeof s.wk === "string" ? s.wk : "",   // clé API WaniKani (js/wanikani.js), "" sans
     t: Number.isFinite(s.t) ? s.t : 1,   // ancien réglage local sans date : préféré aux valeurs par défaut
   };
 }

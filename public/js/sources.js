@@ -77,9 +77,11 @@ const SOURCES = {
   wanikani: {
     name: "WaniKani", short: "WaniKani",
     author: "Tofugu LLC",
-    license: "aucun contenu repris : seulement l'information « ce kanji existe sur WaniKani »",
+    license: "contenu © Tofugu, rien n'est repris dans l'appli : avec ta clé API, ton navigateur le télécharge "
+      + "sur api.wanikani.com et le garde pour toi seul (cache de ce navigateur)",
     url: "https://www.wanikani.com/",
-    used: "savoir si le kanji a une page WaniKani, pour le lien « WaniKani ↗ » de « Décortiquer ce kanji »",
+    used: "sans clé : savoir si le kanji a une page WaniKani, pour le lien « WaniKani ↗ ». Avec ta clé (Réglages) : "
+      + "radicaux, moyens mnémotechniques et indices de chaque kanji, mots qui le contiennent et ton étape WaniKani sur chacun",
   },
   kanjiData: {
     name: "kanji-data", short: "kanji-data",
@@ -102,11 +104,15 @@ const sourceLink = (key, label) => {
 function renderCardSources(char, revealed) {
   const k = kanjiInfo(char);
   const parts = [sourceLink("kanjidic", "sens et lectures"), sourceLink("jlpt", "niveau")];
-  if (WORDS[char]) parts.push(sourceLink("jmdict", "mots") + " / " + sourceLink("jmdictFurigana", "").trim());
+  if (wkWords(char)) parts.push(sourceLink("wanikani", "mots"));
+  else if (WORDS[char]) parts.push(sourceLink("jmdict", "mots") + " / " + sourceLink("jmdictFurigana", "").trim());
   if (revealed) {
     parts.push(sourceLink("kanjivg", "ordre des traits"));
-    if (!isElementary(k)) parts.push(sourceLink("kanjivg", "découpe") + " / " + sourceLink("unicode", "").trim());
-    parts.push(sourceLink("wiktionary", "origine"));
+    if (wkKanji(char)) parts.push(sourceLink("wanikani", "radicaux et mnémos"));
+    else {
+      if (!isElementary(k)) parts.push(sourceLink("kanjivg", "découpe") + " / " + sourceLink("unicode", "").trim());
+      parts.push(sourceLink("wiktionary", "origine"));
+    }
     if (phoneticFamily(k) && k.family) parts.push(sourceLink("kanjium", "famille phonétique"));
     if (k.similar) parts.push(sourceLink("kanjium", "« ne pas confondre »") + " / " + sourceLink("yencken", "").trim());
   }
