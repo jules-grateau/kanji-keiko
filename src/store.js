@@ -94,8 +94,8 @@ function merge(userId, incoming) {
 
   // Kanji découverts par jour : union des listes, seuls les derniers jours sont gardés.
   // Un kanji n'est accepté que s'il y est déjà, ou si l'appareil apporte vraiment du nouveau pour lui (entrée qui
-  // gagne la fusion : kanji jamais vu, ou remis à réviser à la main). Un appareil en retard — par exemple l'addon
-  // WoW avant d'avoir reçu la progression de l'appli — ne peut donc pas compter comme « découverts » des kanji
+  // gagne la fusion : kanji jamais vu, ou remis à réviser à la main). Un appareil en retard (qui n'a pas encore reçu
+  // la progression des autres) ne peut donc pas compter comme « découverts » des kanji
   // déjà connus (ce qui remplissait l'objectif du jour sans rien apprendre).
   if (incoming.intro && typeof incoming.intro === "object") {
     for (const d of Object.keys(incoming.intro)) {
