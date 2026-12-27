@@ -36,6 +36,19 @@ Pas besoin de « secret client » : le serveur vérifie seulement la signature d
 | `COOKIE_SECURE=0` | à mettre seulement si tu sers la page en HTTP sur autre chose que localhost |
 | `HOST`, `PORT` | défaut `127.0.0.1:3000` |
 
+## API (clé API)
+
+Un autre programme (par exemple nihongo-dashboard) peut lire la progression d'un utilisateur, en lecture seule.
+L'utilisateur crée sa clé dans **Réglages → Clé API** : elle n'est affichée qu'une fois. Le serveur n'en garde que
+l'empreinte SHA-256, dans `DATA_DIR/api-keys.json`. Une clé par compte : en créer une nouvelle remplace l'ancienne.
+
+```sh
+curl -H "Authorization: Bearer kk_…" https://adresse-de-kanji-keiko/api/v1/progress
+```
+
+Réponse : `{ srs, intro, days, notes, settings, t }`, au format décrit en tête de [src/store.js](src/store.js).
+`settings` ne contient jamais la clé WaniKani. Clé absente, invalide ou supprimée : `401`.
+
 ## Déploiement
 
 Automatique à chaque push sur `main` qui touche le serveur (`server.js`, `src/`, `public/`, `Dockerfile`…) ([.github/workflows/deploy.yml](.github/workflows/deploy.yml)) :
@@ -76,6 +89,7 @@ src/
   google.js          vérification des jetons « Se connecter avec Google »
   session.js         cookie de session signé
   store.js           un fichier JSON par utilisateur, fusion des données
+  apikeys.js         clés API (empreintes seulement) pour GET /api/v1/progress
   http.js            réponses, lecture du corps, fichiers statiques
 
 public/

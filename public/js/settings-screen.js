@@ -59,6 +59,7 @@ function openSettings() {
   showScreen("settings");
   renderSettingsScreen();
   renderWkPanel();
+  openApiKeyPanel();
   window.scrollTo(0, 0);
 }
 
