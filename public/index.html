@@ -151,6 +151,22 @@
     </div>
     <p class="notice error hide" id="wkError"></p>
   </div>
+  <!-- Clé API pour lire sa progression depuis un autre programme (js/apikey.js) -->
+  <div class="panel" id="apiKeyPanel">
+    <h3>Clé API</h3>
+    <p class="note">Permet à un autre programme (par exemple ton tableau de bord) de lire ta progression, en lecture seule.
+      La clé WaniKani n'est jamais transmise.</p>
+    <p class="note" id="apiKeyState"></p>
+    <div id="apiKeyNew" class="hide">
+      <p class="note"><b>Copie-la maintenant</b> : elle ne sera plus jamais affichée.</p>
+      <div class="row wk-form">
+        <input type="text" id="apiKeySecret" readonly spellcheck="false" aria-label="Nouvelle clé API">
+        <button class="ghost" id="apiKeyCopy">Copier</button>
+      </div>
+    </div>
+    <div class="row"><button class="ghost" id="apiKeyCreate">Créer une clé</button><button class="link hide" id="apiKeyRevoke">Supprimer la clé</button></div>
+    <p class="notice error hide" id="apiKeyError"></p>
+  </div>
   <div class="panel">
     <h3>Données</h3>
     <div class="row"><button class="ghost" id="export">Exporter ma progression</button><label class="ghost" style="cursor:pointer">Importer<input type="file" id="import" accept="application/json" hidden></label></div>
@@ -296,6 +312,7 @@
 <script src="js/pad.js"></script>
 <script src="js/stroke-order.js"></script>
 <script src="js/wanikani.js"></script>
+<script src="js/apikey.js"></script>
 <script src="js/session.js"></script>
 <script src="js/tablet.js"></script>
 <script src="js/main.js"></script>

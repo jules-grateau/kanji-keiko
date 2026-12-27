@@ -9,6 +9,7 @@ initPad();
 initSession();
 initTablet();
 initWanikani();
+initApiKey();
 renderHome();
 initSync();
 

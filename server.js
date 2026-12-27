@@ -9,11 +9,19 @@
 //   GET  /api/me       → utilisateur connecté (401 sinon)
 //   GET  /api/state    → progression de l'utilisateur connecté
 //   PUT  /api/state    → fusionne la progression envoyée, renvoie le résultat
+//   GET    /api/key    → la clé API existe-t-elle ? { key: { created, used } | null }
+//   POST   /api/key    → crée une clé API (remplace l'ancienne) : { secret } en clair, une seule fois
+//   DELETE /api/key    → supprime la clé API
+//
+// API pour d'autres programmes, avec la clé API (en-tête « Authorization: Bearer kk_… ») :
+//   GET  /api/v1/progress → progression en lecture seule : srs, intro, days, notes,
+//                           settings (sans la clé WaniKani), t
 const http = require("http");
 const { PORT, HOST, GOOGLE_CLIENT_ID } = require("./src/config");
 const { verifyIdToken } = require("./src/google");
 const session = require("./src/session");
 const store = require("./src/store");
+const apikeys = require("./src/apikeys");
 const { send, readJson, serveStatic } = require("./src/http");
 
 // Routes qui ne demandent pas d'être connecté. Renvoie true si la requête a été prise en charge.
@@ -39,7 +47,27 @@ function handlePublicApi(req, res, url) {
     send(res, 200, { ok: true });
     return true;
   }
+  if (url.startsWith("/api/v1/")) {
+    handleKeyApi(req, res, url);
+    return true;
+  }
   return false;
+}
+
+// API en lecture seule pour d'autres programmes, authentifiée par une clé API (pas de cookie).
+function handleKeyApi(req, res, url) {
+  const match = (req.headers.authorization || "").match(/^Bearer\s+(\S+)$/i);
+  const userId = match && apikeys.userOf(match[1]);
+  if (!userId) return send(res, 401, { error: "clé API absente ou invalide" });
+
+  if (url === "/api/v1/progress") {
+    if (req.method !== "GET") return send(res, 405, { error: "méthode non permise" });
+    const { srs, intro, days, notes, settings, t } = store.getState(userId);
+    // La clé WaniKani est le secret d'un autre service : elle ne sort pas par cette API.
+    const { wk, ...publicSettings } = settings || {};
+    return send(res, 200, { srs, intro, days, notes, settings: settings ? publicSettings : null, t });
+  }
+  send(res, 404, { error: "introuvable" });
 }
 
 // Routes réservées à un utilisateur connecté.
@@ -55,6 +83,16 @@ function handlePrivateApi(req, res, url, user) {
         send(res, 200, state);
       });
     }
+    return send(res, 405, { error: "méthode non permise" });
+  }
+
+  if (url === "/api/key") {
+    if (req.method === "GET") return send(res, 200, { key: apikeys.info(user.id) });
+    if (req.method === "POST") {
+      const secret = apikeys.create(user.id);
+      return send(res, 200, { secret, key: apikeys.info(user.id) });
+    }
+    if (req.method === "DELETE") { apikeys.revoke(user.id); return send(res, 200, { key: null }); }
     return send(res, 405, { error: "méthode non permise" });
   }
   send(res, 404, { error: "introuvable" });
