@@ -78,6 +78,7 @@ async function push(body) {
     dirtyNotes = {};
     syncOk = true;
     renderHome();
+    wkSync();   // clé WaniKani peut-être arrivée d'un autre appareil ; sinon, rafraîchit au plus toutes les 10 min
     const time = new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
     setSyncMessage("Synchronisé à " + time + ".");
   } catch (e) {
@@ -113,6 +114,7 @@ function clearLocalData() {
   saveDays();
   saveIntro();
   saveSettings();
+  wkSync();   // plus de clé WaniKani : efface aussi le cache WaniKani de ce navigateur
   renderHome();
 }
 
@@ -189,7 +191,7 @@ async function initSync() {
   try { localStorage.removeItem("kanji-token"); } catch (e) {}   // ancien système de mot de passe
 
   $("export").onclick = () => {
-    const blob = new Blob([JSON.stringify({ v: 1, srs: progress, notes, set: settings })], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ v: 1, srs: progress, notes, set: { ...settings, wk: undefined } })], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = "kanji-keiko-progression.json";

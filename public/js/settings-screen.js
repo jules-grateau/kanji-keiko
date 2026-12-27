@@ -58,6 +58,7 @@ function openSettings() {
   draft = { goal: settings.goal, hard: settings.hard, skip: [...settings.skip] };
   showScreen("settings");
   renderSettingsScreen();
+  renderWkPanel();
   window.scrollTo(0, 0);
 }
 
