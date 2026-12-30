@@ -160,6 +160,8 @@ test("navigateur", { skip }, async t => {
     const id = SUBJECTS.find(x => x.data.characters === target).id + 1000;
     assert.deepEqual(fake.reviews.find(r => r.assignment_id === id), { assignment_id: id, incorrect_meaning_answers: 1, incorrect_reading_answers: 0 });
     assert.equal(await page.ev(text("wkrDTitle")), "8 sur 9 du premier coup");
+    // Réussite par question comme WaniKani (8 items à deux champs + 1 radical = 17, une fausse), sans faute par item.
+    assert.match(await page.ev(text("wkrDStats")), /Réussite94 %Sans faute89 %/);
     const typed = ANSWERS[other].m;
     await page.waitFor(`${text("wkrRecap")}.includes("Confusion probable avec ${other}")`, "confusion détectée");
     assert.match(await page.ev(text("wkrRecap")), new RegExp("Tu as répondu " + typed));
