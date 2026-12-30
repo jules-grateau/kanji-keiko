@@ -4,6 +4,7 @@
    Couleurs WaniKani par type d'item ; le reste reprend le thème de Kanji Keiko.
    ============================================================ */
 #wkr {
+  --wkr-jp: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic", "Noto Sans JP", "Noto Sans CJK JP", Meiryo, sans-serif;
   --wkr-rad: #2c6e8a;
   --wkr-kan: #b4385c;
   --wkr-voc: #7a4f9a;
@@ -91,8 +92,8 @@ body.wkr-wide main { max-width: 1060px; }
 #wkr .wkr-kind { position: absolute; top: 10px; left: 12px; z-index: 1; background: var(--card); color: var(--wkr-c);
   border-radius: 999px; padding: 1px 10px; font-size: 11.5px; font-weight: 700; letter-spacing: .03em; }
 #wkr .wkr-char {
-  font-family: "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", serif;
-  font-weight: 700;
+  font-family: var(--wkr-jp);   /* comme WaniKani : une gothique simple, lisible */
+  font-weight: 400;
   color: var(--wkr-c);
   font-size: 2.9rem;
   line-height: 1.25;
@@ -115,7 +116,7 @@ body.wkr-wide main { max-width: 1060px; }
 #wkr .wkr-f input { width: 100%; min-width: 0; border-radius: 12px; padding: 10px 12px; background: var(--paper);
   border: 1px solid transparent; box-shadow: inset 0 1px 2px rgba(80, 50, 20, .12); }
 #wkr .wkr-f input:focus { outline: none; border-color: var(--wkr-c); background: var(--card); }
-#wkr .wkr-f[data-k=r] input { font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif; }
+#wkr .wkr-f[data-k=r] input { font-family: var(--wkr-jp); }
 /* Réponse gardée : ni verte ni rouge tant que l'autre champ n'est pas répondu */
 #wkr .wkr-f.wkr-held input { border: 1px dashed var(--muted); background: var(--card); box-shadow: none; }
 #wkr .wkr-f.wkr-held::after { content: "…"; position: absolute; right: 26px; top: 28px; color: var(--muted); font-weight: 700; }
@@ -128,7 +129,7 @@ body.wkr-wide main { max-width: 1060px; }
 #wkr .wkr-f.wkr-had input { border-style: dashed; }
 #wkr .wkr-f.wkr-had input::placeholder { color: var(--ok); opacity: 1; }
 #wkr .wkr-note { min-height: 1.45em; font-size: 14px; margin-top: 5px; padding: 0 4px; overflow-wrap: anywhere; }
-#wkr .wkr-note b { font-family: "Shippori Mincho", "Hiragino Mincho ProN", serif; font-size: 1.1rem; }
+#wkr .wkr-note b { font-family: var(--wkr-jp); font-size: 1.08rem; }
 #wkr .wkr-f.wkr-bad .wkr-note b,
 #wkr .wkr-f.wkr-miss .wkr-note b { color: var(--red); }
 #wkr .wkr-note details { margin: 6px 0; color: var(--muted); }
@@ -181,7 +182,7 @@ body.wkr-wide main { max-width: 1060px; }
 #wkr .wkr-err summary { cursor: pointer; }
 #wkr .wkr-kin { display: flex; flex-wrap: wrap; gap: 8px 22px; }
 #wkr .wkr-kin > div { min-width: 84px; }
-#wkr .wkr-kin .wkr-g { font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif; font-size: 2.6rem; line-height: 1.2; }
+#wkr .wkr-kin .wkr-g { font-family: var(--wkr-jp); font-size: 2.6rem; line-height: 1.2; }
 #wkr .wkr-kin .wkr-g img { height: 1em; }
 #wkr .wkr-kin .wkr-first .wkr-g { color: var(--red); }
 #wkr .wkr-kin small { display: block; font-size: 13px; color: var(--muted); max-width: 150px; }
