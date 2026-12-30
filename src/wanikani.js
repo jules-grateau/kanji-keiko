@@ -8,8 +8,10 @@
 //
 // Ce n'est pas un proxy ouvert : hôte fixe, chemins et paramètres en liste blanche, corps du POST reconstruit.
 //   GET  user, assignments, assignments/:id, subjects, study_materials
-// Plus GET /api/wk/can-send : la clé a-t-elle le droit d'enregistrer des reviews ? (voir canSend)
+// Plus GET /api/wk/can-send et /api/wk/can-start : la clé a-t-elle le droit d'enregistrer des reviews, de commencer
+// des leçons ? (voir canDo)
 //   POST reviews   { review: { assignment_id, incorrect_meaning_answers, incorrect_reading_answers } }
+//   PUT  assignments/:id/start   corps vide ({}) : la leçon est faite, l'item passe en Apprentice 1 (irréversible)
 // Les liens de pagination (pages.next_url) sont réécrits vers api/wk/v2/… (relatif), pour qu'eux aussi passent par ici.
 //
 // Réponses au navigateur :
@@ -18,6 +20,7 @@
 //   504 { network, error }    WaniKani injoignable ou trop lent. Pour un POST : on ne sait pas s'il a abouti
 //   503 { disabled, error }   pas de clé WaniKani dans les réglages du compte
 //   400 / 404 / 405           requête refusée ici, sans appeler WaniKani
+//   Pour un POST ou un PUT, un 504 veut dire : on ne sait pas s'il a abouti.
 //
 // Limite WaniKani : 60 requêtes par minute et par clé. On en garde la trace (par clé) pour ne pas la dépasser, et
 // un 429 est réessayé ici après la fin de la fenêtre. Les subjects (contenu qui change rarement) sont gardés en
@@ -66,7 +69,7 @@ function createWanikani(options = {}) {
   const perKey = new Map();
   function stateOf(key) {
     const h = crypto.createHash("sha256").update(key).digest("hex");
-    if (!perKey.has(h)) perKey.set(h, { key, recent: [], blockedUntil: 0, subjects: new Map(), canSend: null });
+    if (!perKey.has(h)) perKey.set(h, { key, recent: [], blockedUntil: 0, subjects: new Map(), can: {} });
     const st = perKey.get(h);
     perKey.delete(h);   // en dernier : les clés oubliées depuis longtemps sortent en premier
     perKey.set(h, st);
@@ -185,19 +188,24 @@ function createWanikani(options = {}) {
     return { review: { assignment_id: r.assignment_id, incorrect_meaning_answers: r.incorrect_meaning_answers, incorrect_reading_answers: r.incorrect_reading_answers } };
   }
 
-  // La clé peut-elle enregistrer des reviews (permission reviews:create) ? WaniKani ne donne aucun moyen de lire
-  // les permissions d'une clé. On envoie donc une review pour l'assignment 0, qui n'existe pas : rien ne peut être
-  // enregistré. Sans la permission, WaniKani refuse avant de chercher l'item (401 / 403) ; avec, il répond que
-  // l'item n'existe pas (404 / 422). Réponse gardée 10 minutes par clé (une nouvelle clé est revérifiée).
-  async function canSend(st) {
-    if (st.canSend && now() - st.canSend.at < 10 * 60e3) return st.canSend.value;
-    const r = await call(st, "POST", "reviews", { review: { assignment_id: 0, incorrect_meaning_answers: 0, incorrect_reading_answers: 0 } });
+  // La clé a-t-elle une permission (reviews:create, assignments:start) ? WaniKani ne donne aucun moyen de lire les
+  // permissions d'une clé. On fait donc l'action sur l'assignment 0, qui n'existe pas : rien ne peut changer.
+  // Sans la permission, WaniKani refuse avant de chercher l'item (401 / 403) ; avec, il répond que l'item n'existe
+  // pas (404 / 422). Réponse gardée 10 minutes par clé (une nouvelle clé est revérifiée).
+  const PROBES = {
+    send: ["POST", "reviews", { review: { assignment_id: 0, incorrect_meaning_answers: 0, incorrect_reading_answers: 0 } }],
+    start: ["PUT", "assignments/0/start", {}],
+  };
+  async function canDo(st, what) {
+    const got = st.can[what];
+    if (got && now() - got.at < 10 * 60e3) return got.value;
+    const r = await call(st, ...PROBES[what]);
     if (r.network) return { network: true };
     const j = r.json || {}, why = typeof j.error === "string" ? j.error : String(r.text || "").slice(0, 300);
     const value = r.status === 401 || r.status === 403 ? { ok: false, wk: r.status, error: why }
       : r.status === 404 || r.status === 422 ? { ok: true }
       : { ok: false, wk: r.status, error: why, unknown: true };   // réponse inattendue : on ne conclut pas
-    if (!value.unknown) st.canSend = { at: now(), value };
+    if (!value.unknown) st.can[what] = { at: now(), value };
     return value;
   }
 
@@ -211,10 +219,11 @@ function createWanikani(options = {}) {
       if (req.method !== "GET") return send(res, 405, { error: "méthode non permise" });
       return send(res, 200, { enabled: !why, reason: why });
     }
-    if (pathname === "/api/wk/can-send") {
+    const probe = { "/api/wk/can-send": "send", "/api/wk/can-start": "start" }[pathname];
+    if (probe) {
       if (req.method !== "GET") return send(res, 405, { error: "méthode non permise" });
       if (why) return send(res, 503, { disabled: true, error: why });
-      const v = await canSend(stateOf(key));
+      const v = await canDo(stateOf(key), probe);
       return v.network ? send(res, 504, { network: true, error: "WaniKani ne répond pas." }) : send(res, 200, v);
     }
     if (!pathname.startsWith(LOCAL_BASE)) return send(res, 404, { error: "introuvable" });
@@ -229,6 +238,18 @@ function createWanikani(options = {}) {
         const review = checkReview(body);
         if (!review) return resolve(send(res, 400, { error: "review invalide : { review: { assignment_id, incorrect_meaning_answers, incorrect_reading_answers } }" }));
         call(st, "POST", "reviews", review).then(r => relay(send, res, r)).then(resolve, reject);
+      }));
+    }
+
+    // Leçon faite : rien d'autre que l'identifiant ne part chez WaniKani (pas de started_at : WaniKani met l'heure).
+    const start = path.match(/^assignments\/(\d{1,12})\/start$/);
+    if (start) {
+      if (req.method !== "PUT") return send(res, 405, { error: "méthode non permise" });
+      if (search) return send(res, 400, { error: "paramètre non autorisé" });
+      return new Promise((resolve, reject) => readJson(req, res, body => {
+        if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).length || +start[1] <= 0)
+          return resolve(send(res, 400, { error: "leçon invalide : PUT assignments/:id/start, corps {}" }));
+        call(st, "PUT", "assignments/" + +start[1] + "/start", {}).then(r => relay(send, res, r)).then(resolve, reject);
       }));
     }
 

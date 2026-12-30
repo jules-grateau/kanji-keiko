@@ -296,17 +296,28 @@
       </div>
       <p class="notice error hide" id="wkrOff" role="status"></p>
       <p class="wkr-msg wkr-bad" id="wkrSendCheck" role="alert"></p>
-      <!-- Départ : un choix par écran, qui s'enchaînent (mode, combien, ordre) ; ensuite un résumé « comme la dernière fois ».
+      <!-- Départ : un choix par écran, qui s'enchaînent (reviews ou leçons, mode, combien, ordre) ; ensuite un résumé
+           « comme la dernière fois ».
            Les <select> cachés gardent les valeurs ; les tuiles (data-for) les pilotent. Voir js/wk-reviews.js. -->
       <form id="wkrStart">
         <div hidden>
+          <select id="wkrWhat" aria-label="Quoi"><option value="rev">Reviews</option><option value="les">Leçons</option></select>
+          <select id="wkrLsize" aria-label="Leçons par séance"><option>3</option><option selected>5</option><option>10</option></select>
           <select id="wkrHow" aria-label="Mode"><option value="grid">Au clavier</option><option value="swipe">En glissant</option></select>
           <select id="wkrSize" aria-label="Cartes affichées"><option>4</option><option selected>6</option><option>9</option></select>
           <select id="wkrGoal" aria-label="Items par séance"><option>10</option><option selected>20</option><option>40</option><option value="9999">Tout</option></select>
           <select id="wkrOrder" aria-label="Ordre"><option value="level">Level up d'abord</option><option value="near">Même kanji ensemble</option><option value="mix">Au hasard</option></select>
           <select id="wkrGap" aria-label="Une carte ratée revient"><option value="3">après 3</option><option value="6" selected>après 6</option><option value="10">après 10</option></select>
         </div>
-        <div class="wkr-steps" id="wkrSteps" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="wkr-steps" id="wkrSteps" aria-hidden="true"></div>
+
+        <section class="wkr-step" data-step="what" hidden>
+          <h3 id="wkrQWhat" tabindex="-1">Qu'est-ce qu'on fait ?</h3><p class="wkr-sub">Touche un choix pour passer à la suite</p>
+          <div class="wkr-picks" data-for="wkrWhat" role="group" aria-labelledby="wkrQWhat">
+            <button type="button" class="wkr-pick" data-v="rev"><span class="wkr-ic" aria-hidden="true">🔁</span><span><b>Reviews</b><small>Revoir ce qui est à revoir</small></span><span class="wkr-pick-n" id="wkrWhatRev"></span></button>
+            <button type="button" class="wkr-pick" data-v="les"><span class="wkr-ic" aria-hidden="true">🌱</span><span><b>Leçons</b><small>Découvrir de nouveaux items, puis un petit quiz</small></span><span class="wkr-pick-n" id="wkrWhatLes"></span></button>
+          </div>
+        </section>
 
         <section class="wkr-step" data-step="how" hidden>
           <h3 id="wkrQHow" tabindex="-1">Comment tu révises ?</h3><p class="wkr-sub">Touche un choix pour passer à la suite</p>
@@ -319,6 +330,12 @@
           <h3 id="wkrQGoal" tabindex="-1">Combien d'items ?</h3><p class="wkr-sub">Une séance courte, ou tout d'un coup</p>
           <div class="wkr-picks wkr-two" data-for="wkrGoal" role="group" aria-labelledby="wkrQGoal">
             <button type="button" class="wkr-pick wkr-num" data-v="10"><b>10</b><small id="wkrT10"></small></button><button type="button" class="wkr-pick wkr-num" data-v="20"><b>20</b><small id="wkrT20"></small></button><button type="button" class="wkr-pick wkr-num" data-v="40"><b>40</b><small id="wkrT40"></small></button><button type="button" class="wkr-pick wkr-num" data-v="9999"><b>Tout</b><small id="wkrTAll"></small></button>
+          </div>
+        </section>
+        <section class="wkr-step" data-step="lsize" hidden>
+          <h3 id="wkrQLsize" tabindex="-1">Combien de leçons ?</h3><p class="wkr-sub">Tu découvres les items, puis tu fais le quiz</p>
+          <div class="wkr-picks wkr-three" data-for="wkrLsize" role="group" aria-labelledby="wkrQLsize">
+            <button type="button" class="wkr-pick wkr-num" data-v="3"><b>3</b><small id="wkrL3"></small></button><button type="button" class="wkr-pick wkr-num" data-v="5"><b>5</b><small id="wkrL5"></small></button><button type="button" class="wkr-pick wkr-num" data-v="10"><b>10</b><small id="wkrL10"></small></button>
           </div>
         </section>
         <section class="wkr-step" data-step="order" hidden>
@@ -346,9 +363,11 @@
         <section class="wkr-step" data-step="sum" hidden>
           <h3 id="wkrQSum" tabindex="-1"></h3>
           <div class="wkr-sum">
+            <button type="button" data-edit="what"><span>Quoi</span><b id="wkrSumWhat"></b></button>
             <button type="button" data-edit="how"><span>Mode</span><b id="wkrSumHow"></b></button>
-            <button type="button" data-edit="goal"><span>Items</span><b id="wkrSumGoal"></b></button>
-            <button type="button" data-edit="order"><span>Ordre</span><b id="wkrSumOrder"></b></button>
+            <button type="button" data-edit="goal" id="wkrSumGoalRow"><span>Items</span><b id="wkrSumGoal"></b></button>
+            <button type="button" data-edit="lsize" id="wkrSumLsizeRow"><span>Leçons</span><b id="wkrSumLsize"></b></button>
+            <button type="button" data-edit="order" id="wkrSumOrderRow"><span>Ordre</span><b id="wkrSumOrder"></b></button>
             <button type="button" data-edit="gap"><span>Une carte ratée revient</span><b id="wkrSumGap"></b></button>
             <button type="button" data-edit="size" id="wkrSumSizeRow"><span>Cartes à l'écran</span><b id="wkrSumSize"></b></button>
           </div>
@@ -362,6 +381,23 @@
         <div class="wkr-msg wkr-refused hide" id="wkrRefused"></div>
       </form>
     </div>
+  </div>
+
+  <!-- Leçons : la fiche complète de chaque item, l'un après l'autre ; ensuite le quiz, dans le mode choisi. -->
+  <div id="wkrLz" class="hide">
+    <div class="wkr-lz-top"><b id="wkrLzN"></b><div class="wkr-lz-dots" id="wkrLzDots"></div><button class="link" id="wkrLzQuit">Arrêter</button></div>
+    <article class="wkr-lz-card" id="wkrLzCard" tabindex="-1" aria-live="polite"></article>
+    <div class="wkr-lz-nav"><button type="button" class="ghost" id="wkrLzPrev">← Précédent</button><button type="button" class="primary" id="wkrLzNext">Suivant →</button></div>
+    <p class="wkr-lz-help" id="wkrLzHelp"></p>
+  </div>
+  <div id="wkrReady" class="panel wkr-box wkr-ready hide">
+    <div class="wkr-hero"><div class="wkr-hero-k" lang="ja" aria-hidden="true">学<span>習</span></div></div>
+    <h3 id="wkrReadyT" tabindex="-1">Prêt pour le quiz ?</h3>
+    <p class="wkr-sub" id="wkrReadySub"></p>
+    <div class="wkr-ready-row" id="wkrReadyRow"></div>
+    <p class="wkr-sub" id="wkrReadyNote"></p>
+    <button type="button" class="primary wkr-go" id="wkrQuizGo">Commencer le quiz</button>
+    <button type="button" class="link" id="wkrLzAgain">← Revoir les leçons</button>
   </div>
 
   <!-- Mode « En glissant » : une question (sens ou lecture) par carte. -->

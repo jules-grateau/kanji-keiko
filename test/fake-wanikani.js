@@ -6,6 +6,7 @@
 // - un POST avec un en-tête Origin est refusé en 422 « Unprocessable Content » (protection CSRF de Rails :
 //   c'est ce qui arrivait au prototype ouvert en fichier local) ;
 // - POST /reviews : 201 si l'assignment est disponible, sinon 422 avec un motif ; ensuite il n'est plus disponible ;
+// - PUT /assignments/:id/start : 200 si l'item attend sa leçon (il passe en Apprentice 1), sinon 422 ;
 // - pagination avec pages.next_url en https://api.wanikani.com/v2/… ;
 // - en-têtes RateLimit-Remaining / RateLimit-Reset.
 //
@@ -16,7 +17,8 @@ const http = require("http");
 
 const BASE = "https://api.wanikani.com/v2/";
 const TOKEN = "test-token";
-const TOKEN_READ_ONLY = "test-token-lecture";   // clé sans la permission reviews:create
+const TOKEN_READ_ONLY = "test-token-lecture";   // clé sans la permission reviews:create (ni assignments:start)
+const TOKEN_NO_START = "test-token-reviews";     // clé avec reviews:create, sans assignments:start
 
 const kanji = (id, c, m, readings, extra = {}) => ({
   id, object: "kanji", data: {
@@ -54,6 +56,17 @@ const SUBJECTS = [
   vocab(202, "人口", ["Population"], "じんこう", [104]),
   radical(301, "一", "Ground"),
 ];
+// Items en leçon (pas encore commencés), dans l'ordre des leçons de WaniKani.
+const LESSONS = [
+  radical(302, "丶", "Drop", 4),
+  kanji(107, "木", ["Tree", "Wood"], [["もく", "onyomi", true], ["き", "kunyomi", false]], { level: 4, parts: [302], am: [203] }),
+  kanji(108, "水", ["Water"], [["すい", "onyomi", true], ["みず", "kunyomi", false]], { level: 4 }),
+  vocab(203, "木曜日", ["Thursday"], "もくようび", [107, 105], 4),
+];
+LESSONS.forEach((s, i) => { s.data.lesson_position = i; });
+const LESSON_ANSWERS = {
+  "丶": { m: "drop" }, "木": { m: "tree", r: "moku" }, "水": { m: "water", r: "sui" }, "木曜日": { m: "thursday", r: "mokuyoubi" },
+};
 const ANSWERS = {
   "大": { m: "big", r: "tai" }, "山": { m: "mountain", r: "san" }, "川": { m: "river", r: "kawa" },
   "口": { m: "mouth", r: "kou" }, "日": { m: "sun", r: "nichi" }, "月": { m: "moon", r: "getsu" },
@@ -74,15 +87,18 @@ function createFakeWanikani(options = {}) {
     fake.assignments = new Map(SUBJECTS.map(s => [s.id + 1000, {
       id: s.id + 1000, object: "assignment",
       data: { subject_id: s.id, subject_type: s.object, srs_stage: 3, available_at: new Date(Date.now() - 3600e3).toISOString(),
-        started_at: "2026-01-01T00:00:00.000Z", hidden: false },
+        started_at: "2026-01-01T00:00:00.000Z", unlocked_at: "2026-01-01T00:00:00.000Z", hidden: false },
     }]));
+    for (const s of LESSONS) fake.assignments.set(s.id + 1000, { id: s.id + 1000, object: "assignment",
+      data: { subject_id: s.id, subject_type: s.object, srs_stage: 0, available_at: null, started_at: null, unlocked_at: "2026-01-01T00:00:00.000Z", hidden: false } });
+    fake.starts = [];    // leçons commencées : identifiants des assignments
     fake.reviews = [];   // reviews enregistrées : { assignment_id, incorrect_meaning_answers, incorrect_reading_answers }
     fake.requests = [];
     fake.script = [];
   };
   fake.reset();
   // Vérification de la permission (review pour l'assignment 0, qui n'existe pas) : à part des vrais envois.
-  const isProbe = r => r.method === "POST" && /"assignment_id":0\b/.test(r.body);
+  const isProbe = r => (r.method === "POST" && /"assignment_id":0\b/.test(r.body)) || (r.method === "PUT" && r.path === "assignments/0/start");
   fake.posts = () => fake.requests.filter(r => r.method === "POST" && !isProbe(r));
   fake.probes = () => fake.requests.filter(isProbe);
 
@@ -104,13 +120,15 @@ function createFakeWanikani(options = {}) {
     return { object: "collection", url: BASE + path, pages: { per_page: fake.perPage, next_url: next, previous_url: null },
       total_count: items.length, data_updated_at: new Date().toISOString(), data: page };
   };
+  const lesson = a => a.data.srs_stage === 0 && !a.data.started_at && a.data.unlocked_at && !a.data.hidden;
   const available = a => a.data.available_at && new Date(a.data.available_at) <= new Date() && !a.data.hidden;
 
   function route(req, res, path, params, body) {
     if (req.headers.authorization === "Bearer " + TOKEN_READ_ONLY && req.method !== "GET") return json(res, 403, { error: "Forbidden", code: 403 });
-    if (req.headers.authorization !== "Bearer " + TOKEN && req.headers.authorization !== "Bearer " + TOKEN_READ_ONLY)
+    if (req.headers.authorization === "Bearer " + TOKEN_NO_START && req.method === "PUT") return json(res, 403, { error: "Forbidden", code: 403 });
+    if (![TOKEN, TOKEN_READ_ONLY, TOKEN_NO_START].map(t => "Bearer " + t).includes(req.headers.authorization))
       return json(res, 401, { error: "Unauthorized. Nice try.", code: 401 });
-    if (req.method === "POST" && req.headers.origin !== undefined) return json(res, 422, { status: 422, error: "Unprocessable Content" });
+    if (req.method !== "GET" && req.headers.origin !== undefined) return json(res, 422, { status: 422, error: "Unprocessable Content" });
 
     if (req.method === "GET" && path === "user") {
       return json(res, 200, { object: "user", data: { username: "testeur", level: 3, subscription: { max_level_granted: 60 },
@@ -118,12 +136,13 @@ function createFakeWanikani(options = {}) {
     }
     if (req.method === "GET" && path === "subjects") {
       const ids = (params.get("ids") || "").split(",").filter(Boolean).map(Number);
-      return json(res, 200, collection("subjects", SUBJECTS.filter(s => !ids.length || ids.includes(s.id)), params));
+      return json(res, 200, collection("subjects", SUBJECTS.concat(LESSONS).filter(s => !ids.length || ids.includes(s.id)), params));
     }
     if (req.method === "GET" && path === "study_materials") return json(res, 200, collection("study_materials", [], params));
     if (req.method === "GET" && path === "assignments") {
       let list = [...fake.assignments.values()];
       if (params.get("immediately_available_for_review") === "true") list = list.filter(available);
+      if (params.get("immediately_available_for_lessons") === "true") list = list.filter(lesson);
       if (params.get("hidden") === "false") list = list.filter(a => !a.data.hidden);
       return json(res, 200, collection("assignments", list, params));
     }
@@ -131,6 +150,16 @@ function createFakeWanikani(options = {}) {
     if (req.method === "GET" && one) {
       const a = fake.assignments.get(+one[1]);
       return a ? json(res, 200, a) : json(res, 404, { error: "Not found", code: 404 });
+    }
+    const st = path.match(/^assignments\/(\d+)\/start$/);
+    if (req.method === "PUT" && st) {
+      const a = fake.assignments.get(+st[1]);
+      if (!a) return json(res, 404, { error: "Not found", code: 404 });
+      if (!lesson(a)) return json(res, 422, { error: "Assignment has already been started", code: 422 });
+      const at = new Date();
+      Object.assign(a.data, { srs_stage: 1, started_at: at.toISOString(), available_at: new Date(+at + 4 * 3600e3).toISOString() });
+      fake.starts.push(a.id);
+      return json(res, 200, a);
     }
     if (req.method === "POST" && path === "reviews") {
       let r;
@@ -156,7 +185,7 @@ function createFakeWanikani(options = {}) {
       const path = url.pathname.replace(/^\/v2\//, "");
       const body = Buffer.concat(chunks).toString("utf8");
       fake.requests.push({ method: req.method, path, query: url.search, headers: req.headers, body });
-      const probe = isProbe({ method: req.method, body });   // les pannes programmées visent les vrais envois, sauf { probe: true }
+      const probe = isProbe({ method: req.method, path, body });   // les pannes programmées visent les vrais envois, sauf { probe: true }
       const i = fake.script.findIndex(s => (!s.method || s.method === req.method) && (!s.path || s.path === path) && !!s.probe === probe);
       const step = i >= 0 ? fake.script.splice(i, 1)[0] : null;
       if (step && step.delay) await new Promise(r => setTimeout(r, step.delay));
@@ -181,4 +210,4 @@ function createFakeWanikani(options = {}) {
   return fake;
 }
 
-module.exports = { createFakeWanikani, TOKEN, TOKEN_READ_ONLY, BASE, ANSWERS, SUBJECTS };
+module.exports = { createFakeWanikani, TOKEN, TOKEN_READ_ONLY, TOKEN_NO_START, BASE, ANSWERS, SUBJECTS, LESSONS, LESSON_ANSWERS };
