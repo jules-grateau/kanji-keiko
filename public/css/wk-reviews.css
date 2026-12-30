@@ -4,16 +4,20 @@
    Couleurs WaniKani par type d'item ; le reste reprend le thème de Kanji Keiko.
    ============================================================ */
 #wkr {
-  --wkr-rad: #0b78ad;
-  --wkr-kan: #bb1f73;
-  --wkr-voc: #7440b8;
+  --wkr-rad: #2c6e8a;
+  --wkr-kan: #b4385c;
+  --wkr-voc: #7a4f9a;
+  --wkr-shadow: 0 1px 0 rgba(80, 50, 20, .04), 0 10px 24px -14px rgba(80, 50, 20, .45);
+  --wkr-lift: 0 16px 30px -16px rgba(80, 50, 20, .55);
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) #wkr { --wkr-rad: #5bb8e6; --wkr-kan: #f07ab5; --wkr-voc: #b896ee; }
+  :root:not([data-theme="light"]) #wkr { --wkr-rad: #6fb6d6; --wkr-kan: #ec8aa6; --wkr-voc: #bf9be0;
+    --wkr-shadow: 0 1px 0 rgba(0, 0, 0, .3), 0 12px 26px -14px rgba(0, 0, 0, .85); --wkr-lift: 0 18px 32px -16px rgba(0, 0, 0, .9); }
   :root:not([data-theme="light"]) #wkr .wkr-char img,
   :root:not([data-theme="light"]) #wkr .wkr-g img { filter: invert(1); }
 }
-:root[data-theme="dark"] #wkr { --wkr-rad: #5bb8e6; --wkr-kan: #f07ab5; --wkr-voc: #b896ee; }
+:root[data-theme="dark"] #wkr { --wkr-rad: #6fb6d6; --wkr-kan: #ec8aa6; --wkr-voc: #bf9be0;
+  --wkr-shadow: 0 1px 0 rgba(0, 0, 0, .3), 0 12px 26px -14px rgba(0, 0, 0, .85); --wkr-lift: 0 18px 32px -16px rgba(0, 0, 0, .9); }
 :root[data-theme="dark"] #wkr .wkr-char img,
 :root[data-theme="dark"] #wkr .wkr-g img { filter: invert(1); }
 
@@ -23,73 +27,108 @@ body.wkr-wide main { max-width: 1060px; }
 #wkrHome .top { max-width: 680px; margin-inline: auto; }
 
 /* ---------- Départ ---------- */
-#wkr .wkr-two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; margin-top: 12px; }
-#wkr .wkr-opt { display: block; margin: 0 0 14px; }
-#wkr .wkr-opt > span { display: block; font-size: 13px; font-weight: 700; margin-bottom: 4px; }
-#wkr .wkr-opt select { width: 100%; }
-#wkr .wkr-send { align-items: flex-start; margin: 2px 0 16px; }
-#wkr .wkr-send input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; }
-#wkr .wkr-send .note { margin: 2px 0 0; }
-#wkr .wkr-btns { justify-content: flex-start; }
+#wkr .wkr-box { border-radius: 20px; box-shadow: var(--wkr-shadow); padding: 22px 24px; }
+#wkr .wkr-hero { text-align: center; margin: 4px 0 14px; }
+#wkr .wkr-hero-k { font: 700 46px/1.1 "Shippori Mincho", serif; letter-spacing: .08em; }
+#wkr .wkr-hero-k span, #wkr .wkr-otsu span { color: var(--red); }
+#wkr .wkr-hero-n { margin: 10px 0 0; font-size: 17px; min-height: 1.6em; }
+#wkr .wkr-hero-n b { font: 700 30px "Shippori Mincho", serif; color: var(--red); vertical-align: -3px; margin-right: 4px; }
+#wkr .wkr-hero-sub { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
+#wkr .wkr-opts { margin-top: 8px; }
+#wkr .wkr-opt { display: grid; grid-template-columns: 170px 1fr; align-items: center; gap: 6px 10px; padding: 10px 0; border-top: 1px dashed var(--line); }
+#wkr .wkr-opt > span { font-size: 13.5px; font-weight: 700; }
+#wkr .wkr-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+#wkr .wkr-chips button { border: 1px solid var(--line); background: var(--paper); color: var(--ink); border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 14px; cursor: pointer; }
+#wkr .wkr-chips button:hover { border-color: var(--muted); }
+#wkr .wkr-chips button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); font-weight: 700; }
+#wkr .wkr-btns { justify-content: center; margin-top: 18px; }
+#wkr .wkr-btns .primary { border-radius: 999px; padding: 13px 32px; font-size: 16px; box-shadow: 0 8px 18px -10px rgba(0, 0, 0, .6); }
+#wkr .wkr-btns .ghost { border-radius: 999px; }
+#wkrHome .wkr-msg, #wkrHome #wkrSendNow { text-align: center; }
+#wkrSendNow { display: block; margin-inline: auto; }
+#wkr #wkrSendCheck { margin: 12px 0 0; text-align: center; }
 #wkr .wkr-msg { font-size: 14px; color: var(--muted); margin: 12px 0 0; }
 #wkr .wkr-msg:empty { display: none; }
 #wkr .wkr-bad { color: var(--red); }
 #wkr .wkr-refused { color: var(--red); }
 #wkr .wkr-refused p { margin: 0; }
 #wkr .wkr-refused ul { margin: 4px 0 6px; padding-left: 20px; }
-#wkrSendNow { margin-top: 8px; }
+#wkr #wkrSendNow { margin-top: 8px; }
+#wkr .wkr-play-err { max-width: none; margin: 0 0 14px; }   /* envoi bloqué ou refusé : bien visible pendant la séance */
 
 /* ---------- Séance ---------- */
-#wkr .wkr-head { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin-bottom: 14px; }
-#wkr .wkr-count { font-weight: 700; font-variant-numeric: tabular-nums; }
-#wkr .wkr-bar { flex: 1 1 140px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
-#wkr .wkr-bar i { display: block; height: 100%; width: 0; background: var(--ok); transition: width .25s; }
+#wkr .wkr-head { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin-bottom: 12px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 8px 18px; box-shadow: var(--wkr-shadow); }
+#wkr .wkr-count { font: 700 18px "Shippori Mincho", serif; font-variant-numeric: tabular-nums; }
+#wkr .wkr-bar { flex: 1 1 140px; height: 10px; border-radius: 999px; background: color-mix(in srgb, var(--line) 70%, var(--paper)); overflow: hidden; }
+#wkr .wkr-bar i { display: block; height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg, #d9783c, var(--red)); transition: width .25s; }
 #wkr .wkr-mode { font-size: 13px; color: var(--muted); }
 #wkr .wkr-mode.wkr-ko { color: var(--red); font-weight: 700; }
 #wkr .wkr-head .link { margin-left: auto; font-size: 14px; }
 
-#wkr .wkr-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0 0 14px; }
-#wkr .wkr-stats dt { font-size: 12px; color: var(--muted); }
-#wkr .wkr-stats dd { margin: 0; font-weight: 700; font-size: 17px; font-variant-numeric: tabular-nums; }
+#wkr .wkr-stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0 0 16px; }
+#wkr .wkr-stats > div { display: flex; gap: 6px; align-items: baseline; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 4px 14px; }
+#wkr .wkr-stats dt { font-size: 12.5px; color: var(--muted); }
+#wkr .wkr-stats dt[data-i]::before { content: attr(data-i) " "; }
+#wkr .wkr-stats dd { margin: 0; font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; }
 
-#wkr .wkr-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+#wkr .wkr-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
 #wkr .wkr-tile {
   --wkr-c: var(--wkr-voc);
   position: relative;
-  min-height: 286px;
+  min-height: 300px;
   background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 14px;
+  border: 1px solid color-mix(in srgb, var(--wkr-c) 22%, var(--line));
+  border-radius: 20px;
+  padding: 0 0 12px;
+  overflow: hidden;
+  box-shadow: var(--wkr-shadow);
+  transition: transform .15s, box-shadow .15s;
 }
 #wkr .wkr-tile.wkr-radical { --wkr-c: var(--wkr-rad); }
 #wkr .wkr-tile.wkr-kanji { --wkr-c: var(--wkr-kan); }
-#wkr .wkr-tile:focus-within { border-color: var(--wkr-c); box-shadow: 0 0 0 1px var(--wkr-c); }
-#wkr .wkr-kind { font-size: 12.5px; color: var(--wkr-c); font-weight: 700; }
+#wkr .wkr-tile:focus-within { transform: translateY(-3px); box-shadow: 0 0 0 2px var(--wkr-c), var(--wkr-lift); }
+#wkr .wkr-kind { position: absolute; top: 10px; left: 12px; z-index: 1; background: var(--card); color: var(--wkr-c);
+  border-radius: 999px; padding: 1px 10px; font-size: 11.5px; font-weight: 700; letter-spacing: .03em; }
 #wkr .wkr-char {
-  font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", "Noto Sans CJK JP", Meiryo, sans-serif;
+  font-family: "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", serif;
+  font-weight: 700;
   color: var(--wkr-c);
   font-size: 2.9rem;
   line-height: 1.25;
   text-align: center;
-  margin: 2px 0 10px;
+  margin: 0 0 8px;
+  padding: 34px 10px 20px;
   min-height: 1.25em;
   word-break: keep-all;
+  background: radial-gradient(circle at 50% 120%, color-mix(in srgb, var(--wkr-c) 20%, var(--card)), color-mix(in srgb, var(--wkr-c) 7%, var(--card)) 70%);
+  border-bottom: 1px solid color-mix(in srgb, var(--wkr-c) 15%, var(--line));
 }
 #wkr .wkr-char.wkr-long { font-size: 2rem; line-height: 1.8; }
 #wkr .wkr-char.wkr-xlong { font-size: 1.45rem; line-height: 2.5; }
 #wkr .wkr-char img { height: 1em; vertical-align: middle; }
 
-#wkr .wkr-f { margin-top: 8px; }
-#wkr .wkr-f input { width: 100%; min-width: 0; }
+#wkr .wkr-f { position: relative; margin-top: 8px; padding: 0 14px; }
+#wkr .wkr-f::before { display: block; font-size: 11.5px; color: var(--muted); margin: 0 0 3px 4px; letter-spacing: .03em; }
+#wkr .wkr-f[data-k=m]::before { content: "意味 · le sens, en anglais"; }
+#wkr .wkr-f[data-k=r]::before { content: "読み · la lecture"; }
+#wkr .wkr-f input { width: 100%; min-width: 0; border-radius: 12px; padding: 10px 12px; background: var(--paper);
+  border: 1px solid transparent; box-shadow: inset 0 1px 2px rgba(80, 50, 20, .12); }
+#wkr .wkr-f input:focus { outline: none; border-color: var(--wkr-c); background: var(--card); }
 #wkr .wkr-f[data-k=r] input { font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif; }
-#wkr .wkr-f.wkr-ok input { border-color: var(--ok); color: var(--ok); background: transparent; font-weight: 700; }
+/* Réponse gardée : ni verte ni rouge tant que l'autre champ n'est pas répondu */
+#wkr .wkr-f.wkr-held input { border: 1px dashed var(--muted); background: var(--card); box-shadow: none; }
+#wkr .wkr-f.wkr-held::after { content: "…"; position: absolute; right: 26px; top: 28px; color: var(--muted); font-weight: 700; }
+#wkr .wkr-f.wkr-ok input { color: var(--ok); font-weight: 700; box-shadow: none;
+  background: color-mix(in srgb, var(--ok) 12%, var(--card)); border-color: color-mix(in srgb, var(--ok) 50%, transparent); }
+#wkr .wkr-f.wkr-ok::after { content: "✓"; position: absolute; right: 26px; top: 28px; color: var(--ok); font-weight: 700; }
 #wkr .wkr-f.wkr-bad input,
-#wkr .wkr-f.wkr-miss input { border-color: var(--red); color: var(--red); text-decoration: line-through; }
+#wkr .wkr-f.wkr-miss input { color: var(--red); text-decoration: line-through; box-shadow: none;
+  background: color-mix(in srgb, var(--red) 9%, var(--card)); border-color: color-mix(in srgb, var(--red) 55%, transparent); }
 #wkr .wkr-f.wkr-had input { border-style: dashed; }
 #wkr .wkr-f.wkr-had input::placeholder { color: var(--ok); opacity: 1; }
-#wkr .wkr-note { min-height: 1.45em; font-size: 14px; margin-top: 5px; overflow-wrap: anywhere; }
-#wkr .wkr-note b { font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif; font-size: 1.08rem; }
+#wkr .wkr-note { min-height: 1.45em; font-size: 14px; margin-top: 5px; padding: 0 4px; overflow-wrap: anywhere; }
+#wkr .wkr-note b { font-family: "Shippori Mincho", "Hiragino Mincho ProN", serif; font-size: 1.1rem; }
 #wkr .wkr-f.wkr-bad .wkr-note b,
 #wkr .wkr-f.wkr-miss .wkr-note b { color: var(--red); }
 #wkr .wkr-note details { margin: 6px 0; color: var(--muted); }
@@ -99,33 +138,43 @@ body.wkr-wide main { max-width: 1060px; }
 @keyframes wkr-shake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
 #wkr .wkr-seal {
   position: absolute;
-  top: 10px;
-  right: 10px;
-  width: 44px;
-  height: 44px;
-  border: 3px solid var(--red);
-  border-radius: 8px;
+  top: 8px;
+  right: 8px;
+  width: 54px;
+  height: 54px;
+  border: 3px double var(--red);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--red) 8%, var(--card));
   color: var(--red);
-  font: 700 1.6rem/38px "Shippori Mincho", serif;
+  font: 700 1.7rem/48px "Shippori Mincho", serif;
   text-align: center;
   transform: rotate(-8deg);
   animation: wkr-stamp .22s ease-out;
 }
 @keyframes wkr-stamp { from { transform: rotate(-8deg) scale(1.9); opacity: 0; } }
-#wkr .wkr-seal.wkr-again { border-color: var(--muted); color: var(--muted); }
+#wkr .wkr-seal.wkr-again { border-style: dashed; border-color: var(--muted); color: var(--muted); background: var(--card); }
 #wkr .wkr-in { animation: wkr-in .2s ease-out; }
 @keyframes wkr-in { from { opacity: 0; transform: translateY(8px); } }
 
-#wkr .wkr-hint { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 14px; font-size: 13px; color: var(--muted); }
+#wkr .wkr-hint { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; margin-top: 16px; font-size: 13px; color: var(--muted); }
 #wkr .wkr-hint kbd { display: inline-block; margin: 0 2px 0 0; }
 #wkr .wkr-last { margin-left: auto; }
 @media (hover: none) { #wkr .wkr-keys { display: none; } }   /* téléphone : pas de clavier physique */
 
 /* ---------- Fin de séance ---------- */
-#wkr .wkr-title { font-family: "Shippori Mincho", serif; font-size: 24px; margin: 0 0 8px; }
+#wkrDone { text-align: center; }
+#wkr .wkr-otsu { font: 700 34px/1.2 "Shippori Mincho", serif; letter-spacing: .06em; }
+#wkr .wkr-ring { --wkr-p: 0; width: 118px; height: 118px; margin: 14px auto 8px; border-radius: 50%; display: grid; place-items: center;
+  background: conic-gradient(var(--ok) calc(var(--wkr-p) * 1%), color-mix(in srgb, var(--line) 80%, transparent) 0); }
+#wkr .wkr-ring b { width: 94px; height: 94px; border-radius: 50%; background: var(--card); display: grid; place-items: center;
+  font: 700 28px "Shippori Mincho", serif; }
+#wkr .wkr-title { font-family: "Shippori Mincho", serif; font-size: 19px; margin: 0 0 8px; }
 #wkr .wkr-clock { font-size: 3rem; font-weight: 700; font-variant-numeric: tabular-nums; margin: 8px 0; }
-#wkr .wkr-recap { margin-top: 22px; }
-#wkr .wkr-err { border-top: 1px solid var(--line); padding: 14px 0; }
+#wkrDone .wkr-stats { margin-top: 14px; }
+#wkrDone .wkr-btns { margin-top: 6px; }
+#wkr .wkr-recap { margin-top: 22px; text-align: left; }
+#wkr .wkr-recap h3 { text-align: center; }
+#wkr .wkr-err { border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; margin-bottom: 12px; background: var(--paper); }
 #wkr .wkr-err p { margin: 6px 0 0; }
 #wkr .wkr-err s { color: var(--red); }
 #wkr .wkr-err details { margin-top: 6px; color: var(--muted); }
@@ -139,15 +188,25 @@ body.wkr-wide main { max-width: 1060px; }
 #wkr .wkr-kin .wkr-hit { border-bottom: 3px solid var(--red); }
 
 @media (max-width: 820px) {
-  #wkr .wkr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  #wkr .wkr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+}
+@media (max-width: 560px) {
+  #wkr .wkr-box { padding: 18px 14px; }
+  #wkr .wkr-opt { grid-template-columns: 1fr; }
+  #wkr .wkr-head { border-radius: 18px; }
 }
 @media (max-width: 430px) {
-  #wkr .wkr-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; }
-  #wkr .wkr-tile { padding: 10px; min-height: 236px; }
-  #wkr .wkr-char { font-size: 2.3rem; }
+  #wkr .wkr-stats { gap: 6px; }
+  #wkr .wkr-stats > div { padding: 3px 10px; }
+  #wkr .wkr-tile { min-height: 236px; border-radius: 16px; }
+  #wkr .wkr-char { font-size: 2.3rem; padding: 30px 6px 12px; }
+  #wkr .wkr-f { padding: 0 8px; }
+  #wkr .wkr-f[data-k=m]::before { content: "意味 · sens"; }
+  #wkr .wkr-f[data-k=r]::before { content: "読み · lecture"; }
+  #wkr .wkr-f.wkr-ok::after, #wkr .wkr-f.wkr-held::after { right: 18px; }
   #wkr .wkr-char.wkr-long { font-size: 1.5rem; }
   #wkr .wkr-char.wkr-xlong { font-size: 1.1rem; }
-  #wkr .wkr-seal { width: 34px; height: 34px; font-size: 1.2rem; line-height: 28px; top: 6px; right: 6px; }
+  #wkr .wkr-seal { width: 40px; height: 40px; font-size: 1.25rem; line-height: 34px; top: 6px; right: 6px; }
 }
 @media (prefers-reduced-motion: reduce) {
   #wkr * { animation: none !important; transition: none !important; }

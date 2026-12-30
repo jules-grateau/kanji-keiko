@@ -13,7 +13,7 @@
 //   Une carte finie sans erreur, elle, est définitive : sa review peut partir tout de suite.
 // - Jamais en même temps un kanji et un mot qui le contient (l'un donnerait la réponse de l'autre).
 //
-// Envoi (mode « Envoyer les résultats ») : une review par item, quand tous ses champs sont justes, avec le total
+// Envoi (toujours, sauf en démo) : une review par item, quand tous ses champs sont justes, avec le total
 // des erreurs de la séance. Elle attend dans une file (localStorage, survit à un rechargement) jusqu'à ce que
 // WaniKani réponde. Un envoi resté sans réponse a pu aboutir : on relit l'assignment avant de renvoyer.
 // Sur un 422, on relit aussi l'assignment : plus disponible = déjà fait ; sinon on montre le motif de WaniKani.
@@ -33,7 +33,7 @@ const KIND = { radical: "Radical", kanji: "Kanji", vocabulary: "Vocabulaire", ka
 const STG = ["Leçon", "Apprentice 1", "Apprentice 2", "Apprentice 3", "Apprentice 4", "Guru 1", "Guru 2", "Master", "Enlightened", "Burned"];
 
 const S = {
-  queue: [], tiles: [], send: false, demo: false, level: 0, rounds: 0, goal: 0, given: 0,
+  queue: [], tiles: [], demo: false, level: 0, rounds: 0, goal: 0, given: 0,
   log: [], last: null, back: [], passed: 0, seen: [], ms: 0, sent: 0, old: [], pool: new Map(),
 };
 let pending = load(KEY_PENDING, []);
@@ -111,7 +111,7 @@ async function byIds(path, key, ids) {
 async function loadQueue() {
   const user = (await api("user")).data;
   S.level = user.level;
-  if (S.send && user.current_vacation_started_at)
+  if (user.current_vacation_started_at)
     throw new Error("Ton compte WaniKani est en mode vacances : il refuse les reviews. Désactive-le dans tes réglages WaniKani.");
   const max = user.subscription ? user.subscription.max_level_granted : 60;
   const waiting = new Set(pending.map(p => p.assignment_id));
@@ -239,7 +239,7 @@ function newRound() {
   S.tiles = Array(n).fill(null);
   $("wkrGrid").replaceChildren(...S.tiles.map(() => el("div", "wkr-slot")));
   $("wkrLast").textContent = "";
-  S.sent = 0; S.old = [];
+  S.sent = 0; S.old = []; S.startedAt = Date.now();
   renderSendState();
   show("wkrPlay");
   refill();
@@ -297,7 +297,7 @@ function build(t) {
     if (t.good[k]) { set(o, "ok"); f.classList.add("wkr-had"); i.placeholder = (k === "m" ? "Sens" : "Lecture") + " : déjà bon ✓"; }
     f.addEventListener("submit", e => { e.preventDefault(); submit(o); });
     i.addEventListener("input", () => { if (o.st === "bad") i.value = o.typed; });   // erreur affichée : texte figé, le clavier reste ouvert
-    i.addEventListener("focus", () => fields().forEach(x => { if (x !== o && x.st === "bad") dismiss(x, true); }));
+    i.addEventListener("focus", () => fields().forEach(x => { if (x.t !== o.t && x.st === "bad") dismiss(x, true); }));
     i.addEventListener("pointerdown", e => {   // au doigt : toucher la réponse rouge l'annule
       if (e.pointerType === "touch" && (o.st === "bad" || o.st === "miss")) { e.preventDefault(); S.last = o; revert(); }
     });
@@ -314,12 +314,14 @@ function set(o, st) {
 }
 
 // Entrée dans un champ : juger la réponse, ou continuer après une erreur affichée.
+// Le verdict ne se montre qu'une fois toute la carte répondue : le premier champ juste ou faux
+// ne doit pas aider pour le second. D'ici là la réponse est « gardée » (wkr-held), sans rien compter.
 function submit(o) {
   if (o.st === "bad") return dismiss(o);
-  if (o.st !== "open") return;
+  if (o.st !== "open" && o.st !== "held") return;
   const raw = o.i.value;
   if (!raw.trim()) return focusNext(o);
-  const j = judge(o.t.it, o.k, raw), it = o.t.it;
+  const j = judge(o.t.it, o.k, raw);
   if (j.r === "again") {
     o.note.textContent = j.msg;
     o.f.classList.remove("wkr-shake");
@@ -329,17 +331,32 @@ function submit(o) {
     return;
   }
   if (o.k === "r") o.i.value = j.v;
+  o.j = j;
+  o.note.replaceChildren();
+  const fs = Object.values(o.t.f), rest = fs.find(x => x !== o && x.st === "open");
+  if (rest) {
+    set(o, "held");
+    S.last = o;
+    rest.i.focus();
+    return;
+  }
   S.last = o;
+  fs.filter(x => x.st === "held").concat(o).forEach(reveal);
+  settle(o.t);
+  const bad = fs.find(x => x.st === "bad");
+  if (bad) bad.i.focus(); else focusNext(o);
+  status();
+}
+
+// Montre le verdict d'une réponse et le compte.
+function reveal(o) {
+  const j = o.j, it = o.t.it;
   if (j.r === "ok") {
     o.err = false;
     o.t.good[o.k] = true;
     set(o, "ok");
-    o.note.replaceChildren();
     const x = o.k === "r" && it.type === "kanji" && it.readings.find(x => x.ok && hira(x.r) === j.v);
     o.note.textContent = j.msg ? j.msg + " : " + it.meanings[0] : x && x.t ? "Lecture " + yomi(x.t) : "";
-    settle(o.t);
-    focusNext(o);
-    status();
     return;
   }
   o.t.miss[o.k]++;
@@ -347,7 +364,6 @@ function submit(o) {
   o.err = true;
   o.t.wrong.push({ k: o.k, v: o.i.value.trim() });
   set(o, "bad");
-  o.note.replaceChildren();
   const good = o.k === "m" ? it.meanings.join(", ") : it.readings.filter(x => x.ok).map(x => x.r).join("、");
   o.note.append(el("b", "", good));
   if (o.k === "r" && it.type === "kanji") o.note.append(" " + yomi((it.readings.find(x => x.ok) || {}).t));
@@ -357,12 +373,12 @@ function submit(o) {
     d.append(Object.assign(el("summary", "", "Moyen mnémotechnique"), { tabIndex: -1 }), el("div", "", mn.replace(/<[^>]+>/g, "")));
     o.note.append(d);
   }
-  status();
 }
 
 // L'erreur est actée ; la réponse reste lisible jusqu'au départ de la carte.
 function dismiss(o, stay) {
-  set(o, "miss");
+  if (stay) set(o, "miss");
+  else Object.values(o.t.f).forEach(x => { if (x.st === "bad") set(x, "miss"); });   // un seul Entrée pour toute la carte
   settle(o.t);
   if (!stay) focusNext(o);
 }
@@ -370,6 +386,7 @@ function dismiss(o, stay) {
 // Échap : la dernière réponse n'a jamais existé.
 function revert() {
   const l = S.last;
+  if (l && l.st === "held") { S.last = null; return reopen(l); }   // réponse gardée, sans verdict : rien à décompter
   if (!l || l.t.end) { const a = fields().find(x => x.i === document.activeElement); if (a && a.st === "open") a.i.value = ""; return; }
   const t = l.t;
   S.last = null;
@@ -388,13 +405,15 @@ function revert() {
     }
     t.box.querySelector(".wkr-seal")?.remove();
   }
-  const o = t.f[l.k];
+  reopen(t.f[l.k]);
+  status();
+}
+function reopen(o) {
   set(o, "open");
   o.i.value = "";
   o.i.placeholder = o.k === "m" ? "Sens (anglais)" : "Lecture";
   o.note.textContent = "Annulé, retape";
   o.i.focus();
-  status();
 }
 
 function focusNext(o) {
@@ -415,7 +434,7 @@ function settle(t) {
   if (ok) {
     t.end = true;
     S.log.push(t);
-    if (S.send && !S.demo) {
+    if (!S.demo) {
       pending.push({ assignment_id: t.it.aid, incorrect_meaning_answers: t.miss.m, incorrect_reading_answers: t.miss.r, label: t.it.chars || "radical " + t.it.meanings[0] });
       savePending();
       flush();
@@ -467,8 +486,14 @@ const dur = ms => {
   return m < 1 ? "moins d'une minute" : m < 60 ? "environ " + m + " minute" + (m > 1 ? "s" : "")
     : "environ " + Math.floor(m / 60) + " h" + (m % 60 ? " " + String(m % 60).padStart(2, "0") : "");
 };
+const ICON = { "Réussite": "🎯", "Temps": "⏱", "Items / min": "⚡", "Fin estimée": "🏁", "Erreurs": "✗" };   // décor (CSS ::before), hors du texte lu
 function fillStats(id, rows) {
-  $(id).replaceChildren(...rows.map(([a, b]) => { const d = el("div"); d.append(el("dt", "", a), el("dd", "", b)); return d; }));
+  $(id).replaceChildren(...rows.map(([a, b]) => {
+    const d = el("div"), t = el("dt", "", a);
+    t.dataset.i = ICON[a] || "";
+    d.append(t, el("dd", "", b));
+    return d;
+  }));
 }
 function stats() { fillStats("wkrLive", [["Réussite", rate()], ["Temps", mmss(S.ms)], ["Items / min", perMin()], ["Fin estimée", eta()]]); }
 // Chronomètre : il s'arrête quand l'onglet est caché.
@@ -608,24 +633,30 @@ const plural = (n, word) => n + " " + word + (n > 1 ? "s" : "");
 
 // Compteurs d'envoi, partout où ils sont affichés : en séance, en fin de séance, sur l'écran de départ.
 function renderSendState() {
-  const live = S.send && !S.demo, blocked = pending.length && sendErr && !sending;
+  const live = !S.demo, blocked = pending.length && sendErr && !sending;
   const counts = "Enregistrés : " + S.sent + (S.old.length ? " · déjà faits : " + S.old.length : "")
     + " · en attente : " + pending.length + " · refusés : " + refused.length;
 
   const m = $("wkrMode");
   m.classList.toggle("wkr-ko", !!(live && (blocked || refused.length)));
-  m.textContent = S.demo ? "Démo : rien n'est envoyé" : !live ? "Entraînement : rien n'est envoyé"
-    : counts + (blocked ? " — envoi bloqué" : sending ? " — envoi…" : "");
+  m.textContent = S.demo ? "Démo : rien n'est envoyé" : counts + (blocked ? " — envoi bloqué" : sending ? " — envoi…" : "");
 
   const out = [];
   if (live) out.push(plural(S.sent, "résultat") + " enregistré" + (S.sent > 1 ? "s" : "") + " sur WaniKani.");
-  else out.push(S.demo ? "Démo : rien n'a été envoyé à WaniKani." : "Mode entraînement : rien n'a été envoyé à WaniKani.");
+  else out.push("Démo : rien n'a été envoyé à WaniKani.");
   if (live && S.old.length) out.push("Déjà faits sur WaniKani, donc rien à envoyer : " + S.old.join(", ") + ".");
   if (pending.length) out.push(plural(pending.length, "résultat") + " en attente, gardé" + (pending.length > 1 ? "s" : "") + " dans ce navigateur." + (blocked ? " " + sendErr : ""));
   const d = $("wkrDPend");
   d.textContent = out.join(" ");
   d.classList.toggle("wkr-bad", !!(blocked || (live && refused.length)));
   setHidden("wkrRetry", !blocked);
+
+  // Pendant la séance : pourquoi l'envoi est bloqué, et le dernier refus, en clair au-dessus des cartes.
+  const last = refused[refused.length - 1];
+  const playErr = live && blocked ? "Envoi bloqué (" + plural(pending.length, "résultat") + " en attente, rien n'est perdu) : " + sendErr
+    : live && last && last.at >= S.startedAt ? "Refusé par WaniKani : " + last.label + " : " + last.why : "";
+  $("wkrPlayErr").textContent = playErr;
+  setHidden("wkrPlayErr", !playErr);
 
   // Écran de départ : ce qui attend encore d'une séance précédente, et ce que WaniKani a refusé.
   const q = $("wkrQueue");
@@ -652,6 +683,26 @@ function renderRefused() {
   }
 }
 
+// ---------- Avant la séance : la clé a-t-elle la permission reviews:create ? ----------
+
+const NO_PERMISSION = "Ta clé WaniKani peut lire tes reviews mais pas les enregistrer : il lui manque la permission reviews:create. "
+  + "Sur wanikani.com → Settings → API Tokens, crée une clé en cochant reviews:create, puis remplace l'ancienne dans Réglages → WaniKani.";
+
+// Demande au serveur (voir canSend dans src/wanikani.js). Renvoie "" si on peut envoyer, sinon le message,
+// affiché sur l'écran de départ (rien si tout va bien).
+async function checkSend() {
+  let why = "";
+  try {
+    const j = await api("api/wk/can-send");
+    why = j.ok ? "" : j.wk === 403 ? NO_PERMISSION : j.wk === 401 ? WK_MSG[401]
+      : "Impossible de vérifier ta clé : WaniKani a répondu " + j.wk + (j.error ? " (« " + j.error + " »)" : "") + ".";
+  } catch (e) {
+    why = e.message;
+  }
+  $("wkrSendCheck").textContent = why;
+  return why;
+}
+
 // ---------- Fin de séance ----------
 
 function end() {
@@ -659,6 +710,8 @@ function end() {
   S.rounds++;
   const miss = S.log.filter(missed), n = S.log.length, left = S.queue.length;
   $("wkrDTitle").textContent = (n - miss.length) + " sur " + n + " du premier coup";
+  $("wkrRingN").textContent = (n - miss.length) + "/" + n;
+  $("wkrRing").style.setProperty("--wkr-p", n ? 100 * (n - miss.length) / n : 0);
   $("wkrDText").textContent = (left ? "Il reste " + plural(left, "item") + ". À ce rythme, tu auras tout fini dans " + dur(left * S.ms / n) + ". " : "Plus rien à revoir pour l'instant. ")
     + (left && S.rounds % 2 === 0 ? "Deux sessions d'affilée : lève-toi deux minutes avant la suite." : "");
   fillStats("wkrDStats", [["Réussite", rate()], ["Temps", mmss(S.ms)], ["Items / min", perMin()], ["Erreurs", String(miss.reduce((a, t) => a + t.wrong.length, 0))]]);
@@ -699,6 +752,7 @@ function home() {
   $("wkrGrid").replaceChildren();
   show("wkrHome");
   renderSendState();
+  if (wkrStatus.enabled) countReviews();   // nombre à jour sur l'écran de départ
 }
 
 // ---------- Démarrage ----------
@@ -706,7 +760,7 @@ function home() {
 const err = m => { $("wkrErr").textContent = m; setHidden("wkrErr", !m); };
 
 function saveOptions() {
-  save(KEY_OPT, { size: $("wkrSize").value, order: $("wkrOrder").value, goal: $("wkrGoal").value, gap: $("wkrGap").value, send: $("wkrSend").checked });
+  save(KEY_OPT, { size: $("wkrSize").value, order: $("wkrOrder").value, goal: $("wkrGoal").value, gap: $("wkrGap").value });
 }
 function loadOptions() {
   const o = load(KEY_OPT, null);
@@ -714,8 +768,35 @@ function loadOptions() {
   for (const [id, k] of [["wkrSize", "size"], ["wkrOrder", "order"], ["wkrGoal", "goal"], ["wkrGap", "gap"]]) {
     if (o[k] && [...$(id).options].some(x => x.value === String(o[k]))) $(id).value = o[k];
   }
-  $("wkrSend").checked = !!o.send;
 }
+// Réglages en pastilles : le <select> (caché) garde la valeur et la sauvegarde, les boutons le pilotent.
+const OPT_IDS = ["wkrSize", "wkrGoal", "wkrOrder", "wkrGap"];
+function buildChips() {
+  for (const id of OPT_IDS) {
+    const s = $(id), g = el("div", "wkr-chips");
+    g.setAttribute("role", "group");
+    g.setAttribute("aria-labelledby", id + "L");
+    for (const o of s.options) {
+      const b = el("button", "", o.textContent);
+      b.type = "button";
+      b.dataset.v = o.value;
+      b.onclick = () => { s.value = o.value; s.dispatchEvent(new Event("change")); };
+      g.append(b);
+    }
+    s.hidden = true;
+    s.after(g);
+    s.addEventListener("change", syncChips);
+  }
+  syncChips();
+}
+function syncChips() {
+  for (const id of OPT_IDS) {
+    const v = $(id).value;
+    $(id).nextElementSibling.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === v));
+  }
+}
+// Bouton de départ : « Commencer · N » dès que le nombre de reviews est connu.
+const goLabel = () => wkrStatus.available ? "Commencer · " + wkrStatus.available : "Charger mes reviews";
 
 function begin(q) {
   S.rounds = 0;
@@ -729,12 +810,14 @@ async function startReal(e) {
   saveOptions();
   if (!wkrStatus.enabled) { await refreshWkReviews(); if (!wkrStatus.enabled) return err(wkrStatus.reason || "Les reviews WaniKani ne sont pas disponibles."); }
   S.demo = false;
-  S.send = $("wkrSend").checked;
   S.sent = 0; S.old = [];
   const b = $("wkrGo");
   b.disabled = true;
   b.textContent = "Chargement…";
   try {
+    // La clé doit avoir le droit d'enregistrer, sinon pas de séance (les résultats ne pourraient pas partir).
+    const why = await checkSend();
+    if (why) throw new Error(why);
     let before = 0;
     if (pending.length) { await flush(); before = S.sent; }   // d'abord ce qui attend d'une séance précédente
     const q = await loadQueue();
@@ -744,14 +827,13 @@ async function startReal(e) {
     err(x.message);
   }
   b.disabled = false;
-  b.textContent = "Charger mes reviews";
+  b.textContent = goLabel();
 }
 
 function startDemo() {
   err("");
   saveOptions();
   S.demo = true;
-  S.send = false;
   S.level = 1;
   const d = demo();
   S.pool = new Map(d.map(i => [i.id, i]));
@@ -761,8 +843,12 @@ function startDemo() {
 // Panneau de l'accueil : visible seulement si la fonctionnalité est disponible pour ce compte.
 function renderEntry() {
   setHidden("wkrEntry", !wkrStatus.enabled);
+  const n = wkrStatus.available, c = $("wkrHomeCount");
+  if (!$("wkrGo").disabled || !wkrStatus.enabled) $("wkrGo").textContent = goLabel();
+  if (!wkrStatus.enabled || n == null) c.replaceChildren();
+  else if (!n) c.textContent = "Rien à revoir pour l'instant ✓";
+  else c.replaceChildren(el("b", "", String(n)), (n > 1 ? " reviews t'attendent" : " review t'attend"));
   if (!wkrStatus.enabled) return;
-  const n = wkrStatus.available;
   $("wkrEntryCount").textContent = n == null ? "" : n ? plural(n, "review") + " disponible" + (n > 1 ? "s" : "") : "rien à revoir ✓";
   $("wkrEntryNote").textContent = pending.length || refused.length
     ? "En attente d'envoi : " + pending.length + " · refusés : " + refused.length
@@ -774,6 +860,7 @@ function renderEntry() {
 let lastKey = null;
 async function refreshWkReviews(onlyIfKeyChanged) {
   if (onlyIfKeyChanged === true && settings.wk === lastKey) return;
+  if (settings.wk !== lastKey) $("wkrSendCheck").textContent = "";   // nouvelle clé : à revérifier
   lastKey = settings.wk;
   try {
     const r = await fetch("api/wk/status", { cache: "no-store", credentials: "same-origin" });
@@ -787,6 +874,10 @@ async function refreshWkReviews(onlyIfKeyChanged) {
   renderEntry();
   if (!wkrStatus.enabled) return;
   if (pending.length) flush();
+  if (onScreen()) checkSend();   // problème de clé : dit dès l'ouverture de l'écran (réponse gardée par le serveur)
+  await countReviews();
+}
+async function countReviews() {
   try {
     const j = await api("assignments?immediately_available_for_review=true&hidden=false");
     wkrStatus.available = j.total_count;
@@ -803,6 +894,7 @@ function openWkReviews() {
 
 function initWkReviews() {
   loadOptions();
+  buildChips();
   $("wkrStart").onsubmit = startReal;
   $("wkrDemo").onclick = startDemo;
   $("wkrBack").onclick = () => { showScreen("home"); renderHome(); refreshWkReviews(); };   // nombre de reviews à jour
@@ -814,7 +906,7 @@ function initWkReviews() {
   $("wkrPause").onclick = pause;
   $("wkrHome2").onclick = home;
   $("wkrQuit").onclick = home;
-  ["wkrSize", "wkrOrder", "wkrGoal", "wkrGap", "wkrSend"].forEach(id => $(id).addEventListener("change", saveOptions));
+  ["wkrSize", "wkrOrder", "wkrGoal", "wkrGap"].forEach(id => $(id).addEventListener("change", saveOptions));
   // Échap : seulement pendant une séance de cet écran.
   document.addEventListener("keydown", e => {
     if (e.key === "Escape" && !e.isComposing && playing()) { e.preventDefault(); revert(); }

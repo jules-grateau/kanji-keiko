@@ -16,6 +16,7 @@ const http = require("http");
 
 const BASE = "https://api.wanikani.com/v2/";
 const TOKEN = "test-token";
+const TOKEN_READ_ONLY = "test-token-lecture";   // clé sans la permission reviews:create
 
 const kanji = (id, c, m, readings, extra = {}) => ({
   id, object: "kanji", data: {
@@ -80,7 +81,10 @@ function createFakeWanikani(options = {}) {
     fake.script = [];
   };
   fake.reset();
-  fake.posts = () => fake.requests.filter(r => r.method === "POST");
+  // Vérification de la permission (review pour l'assignment 0, qui n'existe pas) : à part des vrais envois.
+  const isProbe = r => r.method === "POST" && /"assignment_id":0\b/.test(r.body);
+  fake.posts = () => fake.requests.filter(r => r.method === "POST" && !isProbe(r));
+  fake.probes = () => fake.requests.filter(isProbe);
 
   const json = (res, status, body, headers = {}) => {
     res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "RateLimit-Limit": "60", "RateLimit-Remaining": "50",
@@ -103,7 +107,9 @@ function createFakeWanikani(options = {}) {
   const available = a => a.data.available_at && new Date(a.data.available_at) <= new Date() && !a.data.hidden;
 
   function route(req, res, path, params, body) {
-    if (req.headers.authorization !== "Bearer " + TOKEN) return json(res, 401, { error: "Unauthorized. Nice try.", code: 401 });
+    if (req.headers.authorization === "Bearer " + TOKEN_READ_ONLY && req.method !== "GET") return json(res, 403, { error: "Forbidden", code: 403 });
+    if (req.headers.authorization !== "Bearer " + TOKEN && req.headers.authorization !== "Bearer " + TOKEN_READ_ONLY)
+      return json(res, 401, { error: "Unauthorized. Nice try.", code: 401 });
     if (req.method === "POST" && req.headers.origin !== undefined) return json(res, 422, { status: 422, error: "Unprocessable Content" });
 
     if (req.method === "GET" && path === "user") {
@@ -150,7 +156,8 @@ function createFakeWanikani(options = {}) {
       const path = url.pathname.replace(/^\/v2\//, "");
       const body = Buffer.concat(chunks).toString("utf8");
       fake.requests.push({ method: req.method, path, query: url.search, headers: req.headers, body });
-      const i = fake.script.findIndex(s => (!s.method || s.method === req.method) && (!s.path || s.path === path));
+      const probe = isProbe({ method: req.method, body });   // les pannes programmées visent les vrais envois, sauf { probe: true }
+      const i = fake.script.findIndex(s => (!s.method || s.method === req.method) && (!s.path || s.path === path) && !!s.probe === probe);
       const step = i >= 0 ? fake.script.splice(i, 1)[0] : null;
       if (step && step.delay) await new Promise(r => setTimeout(r, step.delay));
       if (step && step.run) step.run(fake, body);   // changer l'état avant de répondre (ex. item fait ailleurs)
@@ -174,4 +181,4 @@ function createFakeWanikani(options = {}) {
   return fake;
 }
 
-module.exports = { createFakeWanikani, TOKEN, BASE, ANSWERS, SUBJECTS };
+module.exports = { createFakeWanikani, TOKEN, TOKEN_READ_ONLY, BASE, ANSWERS, SUBJECTS };
