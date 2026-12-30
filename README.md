@@ -36,6 +36,36 @@ Pas besoin de « secret client » : le serveur vérifie seulement la signature d
 | `COOKIE_SECURE=0` | à mettre seulement si tu sers la page en HTTP sur autre chose que localhost |
 | `HOST`, `PORT` | défaut `127.0.0.1:3000` |
 
+## Reviews WaniKani
+
+L'écran **Reviews WaniKani** (panneau sur l'accueil, ou menu du compte) fait tes reviews WaniKani à plusieurs cartes à la fois :
+sens et lecture à taper sur la même carte, une carte ratée revient quelques cartes plus loin, Échap annule la dernière réponse.
+Mode entraînement (rien n'est envoyé) et démo (sans WaniKani). Indépendant de la progression d'écriture.
+
+Il utilise la clé de **Réglages → WaniKani** (celle des radicaux et mnémos, gardée avec le compte) : chacun ses reviews,
+rien à configurer sur le serveur. Pour envoyer des résultats, la clé doit avoir la permission **reviews:create**
+([wanikani.com → Settings → API Tokens](https://www.wanikani.com/settings/personal_access_tokens)) ; une clé en lecture seule
+suffit pour le mode entraînement. Sans clé, l'écran l'explique et seule la démo marche.
+
+Pour les reviews, le navigateur n'appelle pas WaniKani : il passe par `/api/wk/…`, et le serveur appelle `https://api.wanikani.com/v2/`
+avec la clé lue dans les réglages du compte, sans transmettre `Origin`, `Referer` ni cookies ([src/wanikani.js](src/wanikani.js)).
+Ce n'est pas un proxy ouvert : routes réservées aux utilisateurs connectés, hôte fixe, liste blanche
+(GET `user`, `assignments`, `assignments/:id`, `subjects`, `study_materials` ; POST `reviews` avec seulement
+`assignment_id` et les deux nombres d'erreurs), limite de 60 requêtes/min par clé respectée, subjects gardés en mémoire.
+
+Chaque résultat attend dans le navigateur (localStorage) jusqu'à ce que WaniKani l'ait enregistré, même après un rechargement.
+Le nombre enregistré / en attente / refusé est toujours affiché ; un refus montre le motif exact donné par WaniKani.
+
+## Tests
+
+```sh
+npm test
+```
+
+Sans dépendance (`node --test`). Aucun test ne parle au vrai WaniKani : un faux WaniKani local ([test/fake-wanikani.js](test/fake-wanikani.js))
+le remplace, y compris ses refus (401, 403, 422, 429, coupure réseau). Les tests de la page ([test/browser.test.js](test/browser.test.js))
+pilotent Chrome ou Edge sans fenêtre ; s'ils ne le trouvent pas, ils sont sautés (`CHROME_PATH` pour l'indiquer).
+
 ## API (clé API)
 
 Un autre programme (par exemple nihongo-dashboard) peut lire la progression d'un utilisateur, en lecture seule.
@@ -90,11 +120,13 @@ src/
   session.js         cookie de session signé
   store.js           un fichier JSON par utilisateur, fusion des données
   apikeys.js         clés API (empreintes seulement) pour GET /api/v1/progress
+  wanikani.js        relais vers l'API WaniKani pour les reviews (clé WaniKani du compte)
   http.js            réponses, lecture du corps, fichiers statiques
 
 public/
   index.html         structure de la page
   css/style.css
+  css/wk-reviews.css styles de l'écran « Reviews WaniKani » (tout est préfixé wkr-)
   data/kanji.js      liste des kanji (une ligne par kanji, format décrit en tête)
   data/strokes.js    tracés SVG de l'ordre des traits
   js/
@@ -106,7 +138,12 @@ public/
     pad.js           zone de dessin
     stroke-order.js  animation de l'ordre des traits
     session.js       déroulé d'une session
+    wanikani.js      clé WaniKani (Réglages) ; radicaux et mnémos WaniKani sur les cartes d'écriture
+    wk-reviews.js    écran « Reviews WaniKani » (par le serveur, avec la même clé)
+    vendor/wanakana.min.js   WanaKana (MIT) : romaji → kana
     main.js          démarrage
+
+test/                npm test : relais, serveur, et la page dans Chrome sans fenêtre, contre un faux WaniKani
 ```
 
 Les scripts du navigateur sont des scripts classiques qui partagent leurs variables globales :

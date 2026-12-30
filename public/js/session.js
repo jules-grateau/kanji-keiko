@@ -4,8 +4,9 @@ let session = null;
 // Écart avant qu'un kanji raté revienne : REDO_GAP puis RELEARN_GAP cartes (constantes dans srs.js).
 
 function showScreen(id) {
-  ["login", "home", "settings", "srsInfo", "sources", "catalog", "session", "end"].forEach(x => $(x).classList.toggle("hide", x !== id));
-  document.body.classList.toggle("focus", ["session", "catalog", "settings", "srsInfo", "sources"].includes(id));   // on masque le titre pour gagner de la place
+  ["login", "home", "settings", "srsInfo", "sources", "catalog", "session", "end", "wkr"].forEach(x => $(x).classList.toggle("hide", x !== id));
+  document.body.classList.toggle("focus", ["session", "catalog", "settings", "srsInfo", "sources", "wkr"].includes(id));   // on masque le titre pour gagner de la place
+  document.body.classList.toggle("wkr-wide", id === "wkr");   // reviews WaniKani : grille de cartes, sur toute la largeur
   document.body.classList.toggle("on-home", id === "home");    // bouton ⚙ Réglages dans l'en-tête
   document.body.classList.toggle("catalog", id === "catalog");   // écran à hauteur fixe (voir style.css)
   if (id !== "session") leaveTablet(true);   // fin de séance : on quitte le plein écran (tablet.js), sans oublier le choix

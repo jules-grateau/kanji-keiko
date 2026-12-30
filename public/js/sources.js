@@ -81,7 +81,16 @@ const SOURCES = {
       + "sur api.wanikani.com et le garde pour toi seul (cache de ce navigateur)",
     url: "https://www.wanikani.com/",
     used: "sans clé : savoir si le kanji a une page WaniKani, pour le lien « WaniKani ↗ ». Avec ta clé (Réglages) : "
-      + "radicaux, moyens mnémotechniques et indices de chaque kanji, mots qui le contiennent et ton étape WaniKani sur chacun",
+      + "radicaux, moyens mnémotechniques et indices de chaque kanji, mots qui le contiennent et ton étape WaniKani sur chacun. "
+      + "Reviews WaniKani (avec ta clé) : tes reviews, lues et enregistrées sur WaniKani à travers le serveur, "
+      + "qui garde les items en mémoire quelques heures sans les écrire nulle part",
+  },
+  wanakana: {
+    name: "WanaKana", short: "WanaKana",
+    author: "WaniKani Community Github",
+    license: "MIT", licenseUrl: "https://github.com/WaniKani/WanaKana/blob/master/LICENSE",
+    url: "https://github.com/WaniKani/WanaKana",
+    used: "reviews WaniKani : conversion du romaji tapé en kana (js/vendor/wanakana.min.js)",
   },
   kanjiData: {
     name: "kanji-data", short: "kanji-data",

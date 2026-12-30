@@ -1,0 +1,154 @@
+/* ============================================================
+   Reviews WaniKani (écran #wkr, js/wk-reviews.js)
+   Tout est préfixé wkr- et rangé sous #wkr : rien ne déborde sur le reste de l'appli.
+   Couleurs WaniKani par type d'item ; le reste reprend le thème de Kanji Keiko.
+   ============================================================ */
+#wkr {
+  --wkr-rad: #0b78ad;
+  --wkr-kan: #bb1f73;
+  --wkr-voc: #7440b8;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) #wkr { --wkr-rad: #5bb8e6; --wkr-kan: #f07ab5; --wkr-voc: #b896ee; }
+  :root:not([data-theme="light"]) #wkr .wkr-char img,
+  :root:not([data-theme="light"]) #wkr .wkr-g img { filter: invert(1); }
+}
+:root[data-theme="dark"] #wkr { --wkr-rad: #5bb8e6; --wkr-kan: #f07ab5; --wkr-voc: #b896ee; }
+:root[data-theme="dark"] #wkr .wkr-char img,
+:root[data-theme="dark"] #wkr .wkr-g img { filter: invert(1); }
+
+/* La grille a besoin de place : l'écran prend toute la largeur (les autres écrans restent à 560 px) */
+body.wkr-wide main { max-width: 1060px; }
+#wkr .wkr-box { max-width: 680px; margin-inline: auto; }
+#wkrHome .top { max-width: 680px; margin-inline: auto; }
+
+/* ---------- Départ ---------- */
+#wkr .wkr-two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; margin-top: 12px; }
+#wkr .wkr-opt { display: block; margin: 0 0 14px; }
+#wkr .wkr-opt > span { display: block; font-size: 13px; font-weight: 700; margin-bottom: 4px; }
+#wkr .wkr-opt select { width: 100%; }
+#wkr .wkr-send { align-items: flex-start; margin: 2px 0 16px; }
+#wkr .wkr-send input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; }
+#wkr .wkr-send .note { margin: 2px 0 0; }
+#wkr .wkr-btns { justify-content: flex-start; }
+#wkr .wkr-msg { font-size: 14px; color: var(--muted); margin: 12px 0 0; }
+#wkr .wkr-msg:empty { display: none; }
+#wkr .wkr-bad { color: var(--red); }
+#wkr .wkr-refused { color: var(--red); }
+#wkr .wkr-refused p { margin: 0; }
+#wkr .wkr-refused ul { margin: 4px 0 6px; padding-left: 20px; }
+#wkrSendNow { margin-top: 8px; }
+
+/* ---------- Séance ---------- */
+#wkr .wkr-head { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin-bottom: 14px; }
+#wkr .wkr-count { font-weight: 700; font-variant-numeric: tabular-nums; }
+#wkr .wkr-bar { flex: 1 1 140px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+#wkr .wkr-bar i { display: block; height: 100%; width: 0; background: var(--ok); transition: width .25s; }
+#wkr .wkr-mode { font-size: 13px; color: var(--muted); }
+#wkr .wkr-mode.wkr-ko { color: var(--red); font-weight: 700; }
+#wkr .wkr-head .link { margin-left: auto; font-size: 14px; }
+
+#wkr .wkr-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0 0 14px; }
+#wkr .wkr-stats dt { font-size: 12px; color: var(--muted); }
+#wkr .wkr-stats dd { margin: 0; font-weight: 700; font-size: 17px; font-variant-numeric: tabular-nums; }
+
+#wkr .wkr-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+#wkr .wkr-tile {
+  --wkr-c: var(--wkr-voc);
+  position: relative;
+  min-height: 286px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px;
+}
+#wkr .wkr-tile.wkr-radical { --wkr-c: var(--wkr-rad); }
+#wkr .wkr-tile.wkr-kanji { --wkr-c: var(--wkr-kan); }
+#wkr .wkr-tile:focus-within { border-color: var(--wkr-c); box-shadow: 0 0 0 1px var(--wkr-c); }
+#wkr .wkr-kind { font-size: 12.5px; color: var(--wkr-c); font-weight: 700; }
+#wkr .wkr-char {
+  font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", "Noto Sans CJK JP", Meiryo, sans-serif;
+  color: var(--wkr-c);
+  font-size: 2.9rem;
+  line-height: 1.25;
+  text-align: center;
+  margin: 2px 0 10px;
+  min-height: 1.25em;
+  word-break: keep-all;
+}
+#wkr .wkr-char.wkr-long { font-size: 2rem; line-height: 1.8; }
+#wkr .wkr-char.wkr-xlong { font-size: 1.45rem; line-height: 2.5; }
+#wkr .wkr-char img { height: 1em; vertical-align: middle; }
+
+#wkr .wkr-f { margin-top: 8px; }
+#wkr .wkr-f input { width: 100%; min-width: 0; }
+#wkr .wkr-f[data-k=r] input { font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif; }
+#wkr .wkr-f.wkr-ok input { border-color: var(--ok); color: var(--ok); background: transparent; font-weight: 700; }
+#wkr .wkr-f.wkr-bad input,
+#wkr .wkr-f.wkr-miss input { border-color: var(--red); color: var(--red); text-decoration: line-through; }
+#wkr .wkr-f.wkr-had input { border-style: dashed; }
+#wkr .wkr-f.wkr-had input::placeholder { color: var(--ok); opacity: 1; }
+#wkr .wkr-note { min-height: 1.45em; font-size: 14px; margin-top: 5px; overflow-wrap: anywhere; }
+#wkr .wkr-note b { font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif; font-size: 1.08rem; }
+#wkr .wkr-f.wkr-bad .wkr-note b,
+#wkr .wkr-f.wkr-miss .wkr-note b { color: var(--red); }
+#wkr .wkr-note details { margin: 6px 0; color: var(--muted); }
+#wkr .wkr-note summary { cursor: pointer; }
+
+#wkr .wkr-shake { animation: wkr-shake .3s; }
+@keyframes wkr-shake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+#wkr .wkr-seal {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 44px;
+  height: 44px;
+  border: 3px solid var(--red);
+  border-radius: 8px;
+  color: var(--red);
+  font: 700 1.6rem/38px "Shippori Mincho", serif;
+  text-align: center;
+  transform: rotate(-8deg);
+  animation: wkr-stamp .22s ease-out;
+}
+@keyframes wkr-stamp { from { transform: rotate(-8deg) scale(1.9); opacity: 0; } }
+#wkr .wkr-seal.wkr-again { border-color: var(--muted); color: var(--muted); }
+#wkr .wkr-in { animation: wkr-in .2s ease-out; }
+@keyframes wkr-in { from { opacity: 0; transform: translateY(8px); } }
+
+#wkr .wkr-hint { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 14px; font-size: 13px; color: var(--muted); }
+#wkr .wkr-hint kbd { display: inline-block; margin: 0 2px 0 0; }
+#wkr .wkr-last { margin-left: auto; }
+@media (hover: none) { #wkr .wkr-keys { display: none; } }   /* téléphone : pas de clavier physique */
+
+/* ---------- Fin de séance ---------- */
+#wkr .wkr-title { font-family: "Shippori Mincho", serif; font-size: 24px; margin: 0 0 8px; }
+#wkr .wkr-clock { font-size: 3rem; font-weight: 700; font-variant-numeric: tabular-nums; margin: 8px 0; }
+#wkr .wkr-recap { margin-top: 22px; }
+#wkr .wkr-err { border-top: 1px solid var(--line); padding: 14px 0; }
+#wkr .wkr-err p { margin: 6px 0 0; }
+#wkr .wkr-err s { color: var(--red); }
+#wkr .wkr-err details { margin-top: 6px; color: var(--muted); }
+#wkr .wkr-err summary { cursor: pointer; }
+#wkr .wkr-kin { display: flex; flex-wrap: wrap; gap: 8px 22px; }
+#wkr .wkr-kin > div { min-width: 84px; }
+#wkr .wkr-kin .wkr-g { font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif; font-size: 2.6rem; line-height: 1.2; }
+#wkr .wkr-kin .wkr-g img { height: 1em; }
+#wkr .wkr-kin .wkr-first .wkr-g { color: var(--red); }
+#wkr .wkr-kin small { display: block; font-size: 13px; color: var(--muted); max-width: 150px; }
+#wkr .wkr-kin .wkr-hit { border-bottom: 3px solid var(--red); }
+
+@media (max-width: 820px) {
+  #wkr .wkr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+}
+@media (max-width: 430px) {
+  #wkr .wkr-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; }
+  #wkr .wkr-tile { padding: 10px; min-height: 236px; }
+  #wkr .wkr-char { font-size: 2.3rem; }
+  #wkr .wkr-char.wkr-long { font-size: 1.5rem; }
+  #wkr .wkr-char.wkr-xlong { font-size: 1.1rem; }
+  #wkr .wkr-seal { width: 34px; height: 34px; font-size: 1.2rem; line-height: 28px; top: 6px; right: 6px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #wkr * { animation: none !important; transition: none !important; }
+}
