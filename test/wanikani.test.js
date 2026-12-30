@@ -10,7 +10,7 @@ process.env.GOOGLE_CLIENT_ID ||= "test.apps.googleusercontent.com";
 process.env.DATA_DIR ||= fs.mkdtempSync(path.join(os.tmpdir(), "kk-test-"));
 const { send, readJson } = require("../src/http");
 const { createWanikani } = require("../src/wanikani");
-const { createFakeWanikani, TOKEN, TOKEN_READ_ONLY } = require("./fake-wanikani");
+const { createFakeWanikani, TOKEN, TOKEN_READ_ONLY, TOKEN_NO_START } = require("./fake-wanikani");
 
 const quiet = { warn() {}, log() {}, error() {} };
 
@@ -163,6 +163,42 @@ test("can-send : une clé sans reviews:create est repérée avant tout envoi, sa
   await r.call("api/wk/can-send");
   assert.equal(fake.requests.length, n, "réponse gardée un moment");
   assert.equal((await r.call("api/wk/can-send", { headers: { "x-email": "sanscle@example.com" } })).status, 503);
+  await r.close();
+});
+
+test("PUT assignments/:id/start : seul l'identifiant part, corps vide exigé", async () => {
+  const r = await relay({ token: TOKEN, fetch: fake.fetch });
+  const put = (p, body = "{}", method = "PUT") => r.call(p, { method, headers: { "Content-Type": "application/json" }, body });
+  for (const [p, body, method] of [
+    ["api/wk/v2/assignments/1107/start", '{"started_at":"2020-01-01T00:00:00Z"}'],
+    ["api/wk/v2/assignments/1107/start", "[]"],
+    ["api/wk/v2/assignments/1107/start", "pas du json"],
+    ["api/wk/v2/assignments/1107/start?x=1", "{}"],
+    ["api/wk/v2/assignments/0/start", "{}"],
+  ]) assert.equal((await put(p, body, method)).status, 400, p + " " + body);
+  assert.equal((await put("api/wk/v2/assignments/1107/start", "{}", "POST")).status, 405);
+  assert.equal((await put("api/wk/v2/assignments/1107/stop")).status, 405);
+  assert.equal(fake.requests.length, 0, "rien n'est parti chez WaniKani");
+
+  const ok = await put("api/wk/v2/assignments/1107/start");
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.data.srs_stage, 1);
+  assert.deepEqual(fake.starts, [1107]);
+  const q = fake.requests[0];
+  assert.deepEqual([q.method, q.path, q.body, q.headers.origin, q.headers.cookie], ["PUT", "assignments/1107/start", "{}", undefined, undefined]);
+  const again = await put("api/wk/v2/assignments/1107/start");
+  assert.deepEqual([again.status, again.body.wk, again.body.error], [502, 422, "Assignment has already been started"]);
+  await r.close();
+});
+
+test("can-start : une clé sans assignments:start est repérée avant toute leçon", async () => {
+  const r = await relay({ keys: { "moi@example.com": TOKEN, "reviews@example.com": TOKEN_NO_START }, fetch: fake.fetch });
+  assert.deepEqual((await r.call("api/wk/can-start")).body, { ok: true });
+  const no = await r.call("api/wk/can-start", { headers: { "x-email": "reviews@example.com" } });
+  assert.deepEqual([no.body.ok, no.body.wk], [false, 403]);
+  assert.deepEqual((await r.call("api/wk/can-send", { headers: { "x-email": "reviews@example.com" } })).body, { ok: true }, "chaque permission à part");
+  assert.equal(fake.starts.length, 0);
+  assert.ok(fake.requests.filter(q => q.method === "PUT").every(q => q.path === "assignments/0/start"));
   await r.close();
 });
 

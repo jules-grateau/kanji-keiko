@@ -38,7 +38,7 @@ Pas besoin de « secret client » : le serveur vérifie seulement la signature d
 
 ## Reviews WaniKani
 
-L'écran **Reviews WaniKani** (panneau sur l'accueil, ou menu du compte) fait tes reviews WaniKani, de deux façons :
+L'écran **Reviews WaniKani** (panneau sur l'accueil, ou menu du compte) fait tes reviews et tes leçons WaniKani, de deux façons :
 
 - **au clavier** : plusieurs cartes à la fois, sens et lecture à taper sur la même carte (le verdict ne s'affiche qu'une fois
   les deux répondus, pour que l'un n'aide pas l'autre) ; une carte ratée revient quelques cartes plus loin ; Échap annule
@@ -49,14 +49,18 @@ L'écran **Reviews WaniKani** (panneau sur l'accueil, ou menu du compte) fait te
 
 La fiche reprend celle de WaniKani (sens, lectures, composants, moyens mnémotechniques et indices, tes synonymes et notes,
 exemples) ; en glissant, ce qui touche une question pas encore passée y reste caché. Au départ : un choix par écran
-(mode, combien, ordre), puis un résumé « comme la dernière fois ».
+(reviews ou leçons, mode, combien, ordre), puis un résumé « comme la dernière fois ».
 Chaque item terminé est envoyé à WaniKani comme une vraie review ; la démo (sans WaniKani) n'envoie rien.
+
+**Leçons** : chaque item nouveau est présenté par sa fiche complète, l'un après l'autre (boutons, ← →, ou glisser), dans
+l'ordre de WaniKani ; puis un quiz sur ces items, dans le mode choisi. Une erreur fait revenir la carte et ne compte pour
+rien. Chaque item réussi est commencé sur WaniKani (il passe en Apprentice 1) : ça ne s'annule pas.
 Indépendant de la progression d'écriture.
 
 Il utilise la clé de **Réglages → WaniKani** (celle des radicaux et mnémos, gardée avec le compte) : chacun ses reviews,
-rien à configurer sur le serveur. La clé doit avoir la permission **reviews:create**
+rien à configurer sur le serveur. La clé doit avoir les permissions **reviews:create** (reviews) et **assignments:start** (leçons)
 ([wanikani.com → Settings → API Tokens](https://www.wanikani.com/settings/personal_access_tokens)). WaniKani ne permet pas de lire
-les permissions d'une clé : à l'ouverture de l'écran, le serveur envoie une review pour l'assignment 0, qui n'existe pas
+les permissions d'une clé : avant la séance, le serveur fait l'action sur l'assignment 0, qui n'existe pas
 (rien n'est enregistré) ; refusée pour cause de permission, l'écran le dit et ne lance pas de séance.
 Sans clé, l'écran l'explique et seule la démo marche.
 
@@ -64,7 +68,7 @@ Pour les reviews, le navigateur n'appelle pas WaniKani : il passe par `/api/wk/�
 avec la clé lue dans les réglages du compte, sans transmettre `Origin`, `Referer` ni cookies ([src/wanikani.js](src/wanikani.js)).
 Ce n'est pas un proxy ouvert : routes réservées aux utilisateurs connectés, hôte fixe, liste blanche
 (GET `user`, `assignments`, `assignments/:id`, `subjects`, `study_materials` ; POST `reviews` avec seulement
-`assignment_id` et les deux nombres d'erreurs), limite de 60 requêtes/min par clé respectée, subjects gardés en mémoire.
+`assignment_id` et les deux nombres d'erreurs ; PUT `assignments/:id/start` avec un corps vide), limite de 60 requêtes/min par clé respectée, subjects gardés en mémoire.
 
 Chaque résultat attend dans le navigateur (localStorage) jusqu'à ce que WaniKani l'ait enregistré, même après un rechargement.
 Le nombre enregistré / en attente / refusé est toujours affiché ; un refus montre le motif exact donné par WaniKani.

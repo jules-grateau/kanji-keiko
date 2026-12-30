@@ -7,7 +7,7 @@ const assert = require("node:assert/strict");
 const path = require("path");
 const os = require("os");
 const { startServer, sessionCookie, setKey, launchChrome, findChrome, sleep } = require("./helpers");
-const { createFakeWanikani, TOKEN, TOKEN_READ_ONLY, ANSWERS, SUBJECTS } = require("./fake-wanikani");
+const { createFakeWanikani, TOKEN, TOKEN_READ_ONLY, TOKEN_NO_START, ANSWERS, SUBJECTS, LESSONS, LESSON_ANSWERS } = require("./fake-wanikani");
 const KANJI = SUBJECTS.filter(x => x.object === "kanji").map(x => x.data.characters);
 
 const SHOTS = process.env.SHOTS_DIR || os.tmpdir();   // captures d'écran (ordinateur, téléphone)
@@ -74,16 +74,19 @@ async function play(choose = () => null, onStep = () => {}) {
 const pendingCount = () => page.ev(`(JSON.parse(localStorage.getItem("kk-wkr-pending") || "[]")).length`);
 
 // Accueil → écran des reviews → séance avec ces réglages.
-async function startSession({ size = 4, goal = "9999", order = "level", gap = "3", how = "grid" } = {}) {
+async function startSession({ size = 4, goal = "9999", order = "level", gap = "3", how = "grid", what = "rev", lsize = "5" } = {}) {
   await page.ev(`(() => {
     if (!document.getElementById("wkrDone").classList.contains("hide")) document.getElementById("wkrHome2").click();
     if (document.getElementById("wkr").classList.contains("hide")) document.getElementById("wkrOpen").click();
     const set = (id, v) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event("change")); };
-    set("wkrHow", "${how}"); set("wkrSize", "${size}"); set("wkrGoal", "${goal}"); set("wkrOrder", "${order}"); set("wkrGap", "${gap}");
+    set("wkrWhat", "${what}"); set("wkrLsize", "${lsize}"); set("wkrHow", "${how}"); set("wkrSize", "${size}"); set("wkrGoal", "${goal}"); set("wkrOrder", "${order}"); set("wkrGap", "${gap}");
     document.getElementById("wkrGo").click();
   })()`);
-  await page.waitFor(`!document.getElementById("${how === "swipe" ? "wkrSw" : "wkrPlay"}").classList.contains("hide")`, "début de séance", 15000);
-  if (how === "swipe") return;
+  await page.waitFor(`!document.getElementById("${what === "les" ? "wkrLz" : how === "swipe" ? "wkrSw" : "wkrPlay"}").classList.contains("hide")`, "début de séance", 15000);
+  if (how === "swipe" || what === "les") return;
+  await watchSeals();
+}
+async function watchSeals() {
   // Chaque départ de carte pose un tampon (済 finie, ↻ à revoir) : on les note dans l'ordre.
   await page.ev(`window.__seals = []; new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => {
     if (n.classList && n.classList.contains("wkr-seal")) window.__seals.push(n.closest(".wkr-tile").querySelector(".wkr-char").textContent);
@@ -99,7 +102,7 @@ async function fresh(key = TOKEN) {
   await setKey(srv.url, sessionCookie(), key);
   await page.goto(srv.url);
   await page.waitFor(`!document.getElementById("home").classList.contains("hide")`, "accueil");
-  await page.waitFor(`!document.getElementById("wkrEntry").classList.contains("hide") && ${text("wkrEntryCount")} === "9 reviews disponibles"`, "panneau WaniKani de l'accueil");
+  await page.waitFor(`!document.getElementById("wkrEntry").classList.contains("hide") && ${text("wkrEntryCount")} === "9 reviews disponibles · 4 leçons"`, "panneau WaniKani de l'accueil");
   fake.reset();
 }
 
@@ -423,8 +426,12 @@ test("navigateur", { skip }, async t => {
     await page.ev(`document.getElementById("wkrOpen").click()`);
     const vis = st => `!document.querySelector('#wkrStart [data-step="${st}"]').hidden`;
     const pick = (id, v) => page.ev(`document.querySelector('[data-for="${id}"] [data-v="${v}"]').click()`);
-    assert.equal(await page.ev(vis("how")), true, "première fois : les étapes");
+    assert.equal(await page.ev(vis("what")), true, "première fois : les étapes");
     assert.equal(await page.ev(`document.getElementById("wkrSteps").classList.contains("hide")`), false);
+    assert.match(await page.ev(text("wkrWhatRev")) + "/" + await page.ev(text("wkrWhatLes")), /^9\/4$/);
+    await pick("wkrWhat", "rev");
+    assert.equal(await page.ev(vis("how")), true);
+    assert.equal(await page.ev(text("wkrPrev")), "← Quoi");
     await pick("wkrHow", "swipe");
     assert.equal(await page.ev(vis("goal")), true);
     await pick("wkrGoal", "10");
@@ -434,7 +441,8 @@ test("navigateur", { skip }, async t => {
     await page.ev(`document.getElementById("wkrSwQuit").click()`);
     assert.equal(await page.ev(vis("sum")), true, "ensuite : le résumé");
     assert.equal(await page.ev(text("wkrQSum")), "On reprend comme la dernière fois ?");
-    assert.deepEqual(await page.ev(`["wkrSumHow", "wkrSumGoal", "wkrSumOrder"].map(i => document.getElementById(i).textContent)`), ["👆 En glissant", "10", "Au hasard"]);
+    assert.deepEqual(await page.ev(`["wkrSumWhat", "wkrSumHow", "wkrSumGoal", "wkrSumOrder"].map(i => document.getElementById(i).textContent)`), ["🔁 Reviews", "👆 En glissant", "10", "Au hasard"]);
+    assert.equal(await page.ev(`document.getElementById("wkrSumLsizeRow").classList.contains("hide")`), true, "nombre de leçons : seulement pour les leçons");
     assert.equal(await page.ev(`document.getElementById("wkrSumSizeRow").classList.contains("hide")`), true, "cartes à l'écran : seulement au clavier");
     await page.ev(`document.querySelector('[data-edit="goal"]').click()`);
     assert.equal(await page.ev(vis("goal")), true);
@@ -443,6 +451,90 @@ test("navigateur", { skip }, async t => {
     assert.equal(await page.ev(vis("sum")), true, "un réglage changé : retour au résumé");
     assert.equal(await page.ev(text("wkrSumGoal")), "20");
     assert.equal(fake.reviews.length, 0);
+    assert.deepEqual(page.errors, []);
+  });
+
+  await t.test("leçons au clavier : fiches complètes, quiz, chaque item réussi est commencé, l'erreur ne compte pas", async () => {
+    await fresh();
+    await startSession({ what: "les", lsize: "3", how: "grid", size: "4" });
+    const card = () => page.ev(`({ n: ${text("wkrLzN")}, chars: document.getElementById("wkrLzCard").dataset.chars, text: ${text("wkrLzCard")} })`);
+    let c = await card();
+    assert.deepEqual([c.n, c.chars], ["Leçon 1 / 3", "丶"], "dans l'ordre de WaniKani : le radical d'abord");
+    assert.match(c.text, /Drop/);
+    assert.match(c.text, /Mnémo du radical 丶/);
+    await page.screenshot(path.join(SHOTS, "wkr-lecon.png"));
+    await page.key("ArrowRight");
+    await page.waitFor(`document.getElementById("wkrLzCard").dataset.chars === "木"`, "deuxième leçon");
+    c = await card();
+    assert.match(c.text, /Mnémo sens de 木/, "tout est visible");
+    assert.match(c.text, /Mnémo lecture de 木/);
+    assert.match(c.text, /もく/);
+    await page.drag("#wkrLzCard", -160, 5);   // glisser à gauche : la suivante
+    await page.waitFor(`document.getElementById("wkrLzCard").dataset.chars === "水"`, "glisser à gauche");
+    await page.key("ArrowLeft");
+    await page.waitFor(`document.getElementById("wkrLzCard").dataset.chars === "木"`, "← revient");
+    await page.ev(`document.getElementById("wkrLzNext").click()`);
+    assert.equal(await page.ev(text("wkrLzNext")), "Au quiz →");
+    await page.ev(`document.getElementById("wkrLzNext").click()`);
+    await page.waitFor(`!document.getElementById("wkrReady").classList.contains("hide")`, "prêt pour le quiz");
+    assert.equal(await page.ev(text("wkrReadyRow")), "丶木水");
+    assert.match(await page.ev(text("wkrReadySub")), /au clavier/);
+    assert.equal(fake.starts.length, 0, "rien n'est commencé avant le quiz");
+    await page.ev(`document.getElementById("wkrQuizGo").click()`);
+    await page.waitFor(`!document.getElementById("wkrPlay").classList.contains("hide")`, "quiz au clavier");
+    await watchSeals();
+    let missedOnce = false;
+    await play(f => {
+      if (f.chars === "水" && f.k === "m" && !missedOnce) { missedOnce = true; return "fire"; }
+      return LESSON_ANSWERS[f.chars][f.k];
+    });
+    assert.ok(missedOnce);
+    await page.waitFor(`${text("wkrDPend")}.startsWith("3 leçons commencées")`, "3 leçons commencées");
+    assert.equal(await page.ev(text("wkrDTitle")), "3 leçons apprises · 2 du premier coup");
+    assert.match(await page.ev(text("wkrDText")), /Il reste 1 leçon\./);
+    const ids = ["丶", "木", "水"].map(ch => LESSONS.find(x => x.data.characters === ch).id + 1000);
+    assert.deepEqual(fake.starts.slice().sort(), ids.slice().sort());
+    assert.ok(ids.every(id => fake.assignments.get(id).data.srs_stage === 1));
+    assert.equal(fake.reviews.length, 0, "pas de review pour une leçon");
+    assert.ok(fake.requests.filter(r => r.method === "PUT").every(r => r.headers.origin === undefined && r.headers.cookie === undefined && r.body === "{}"));
+    assert.equal(await pendingCount(), 0);
+    // Leçons suivantes : la dernière (un mot).
+    assert.equal(await page.ev(text("wkrNext")), "Leçons suivantes");
+    await page.ev(`document.getElementById("wkrNext").click()`);
+    await page.waitFor(`!document.getElementById("wkrLz").classList.contains("hide")`, "leçons suivantes");
+    assert.deepEqual([await page.ev(text("wkrLzN")), await page.ev(`document.getElementById("wkrLzCard").dataset.chars`)], ["Leçon 1 / 1", "木曜日"]);
+    await page.ev(`document.getElementById("wkrLzQuit").click()`);
+    assert.equal(fake.starts.length, 3);
+    assert.deepEqual(page.errors, []);
+  });
+
+  await t.test("leçons en glissant, et clé sans assignments:start : dit avant, rien n'est commencé", async () => {
+    await fresh();
+    await startSession({ what: "les", lsize: "3", how: "swipe" });
+    for (let i = 0; i < 3; i++) await page.key("ArrowRight");
+    await page.waitFor(`!document.getElementById("wkrReady").classList.contains("hide")`, "prêt pour le quiz");
+    assert.match(await page.ev(text("wkrReadySub")), /en glissant/);
+    await page.ev(`document.getElementById("wkrQuizGo").click()`);
+    await page.waitFor(`!document.getElementById("wkrSw").classList.contains("hide")`, "quiz en glissant");
+    for (let n = 0; n < 40 && await page.ev(`document.getElementById("wkrDone").classList.contains("hide")`); n++) {
+      await page.key(" ");
+      await sleep(40);
+      await page.key("ArrowRight");
+      await sleep(260);
+    }
+    await page.waitFor(`${text("wkrDPend")}.startsWith("3 leçons commencées")`, "3 leçons commencées");
+    assert.equal(fake.starts.length, 3);
+    await page.ev(`document.getElementById("wkrHome2").click()`);
+
+    await fresh(TOKEN_NO_START);
+    await page.ev(`document.getElementById("wkrOpen").click()`);
+    await page.ev(`(() => { const e = document.getElementById("wkrWhat"); e.value = "les"; e.dispatchEvent(new Event("change")); })()`);
+    await page.ev(`document.getElementById("wkrGo").click()`);
+    await page.waitFor(`!document.getElementById("wkrErr").classList.contains("hide")`, "refus de démarrer");
+    assert.match(await page.ev(text("wkrErr")), /il lui manque la permission assignments:start/);
+    assert.equal(await page.ev(`document.getElementById("wkrLz").classList.contains("hide")`), true, "pas de leçon");
+    assert.equal(fake.starts.length, 0);
+    assert.ok(fake.probes().some(r => r.method === "PUT"), "permission vérifiée");
     assert.deepEqual(page.errors, []);
   });
 
