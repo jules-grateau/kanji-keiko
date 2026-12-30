@@ -290,21 +290,25 @@
   <div id="wkrHome">
     <div class="top"><button class="link" id="wkrBack">← Retour</button><span>Reviews WaniKani</span><span></span></div>
     <div class="panel wkr-box">
-      <p class="note">Plusieurs reviews à la fois. Tu tapes chaque réponse, dans l'ordre que tu veux.</p>
+      <div class="wkr-hero">
+        <div class="wkr-hero-k" lang="ja" aria-hidden="true">復<span>習</span></div>
+        <p class="wkr-hero-n" id="wkrHomeCount" role="status"></p>
+        <p class="wkr-hero-sub">Plusieurs cartes à la fois · tape le sens et la lecture, dans l'ordre que tu veux</p>
+      </div>
       <p class="notice error hide" id="wkrOff" role="status"></p>
       <form id="wkrStart">
-        <div class="wkr-two">
-          <label class="wkr-opt"><span>Items affichés</span>
-            <select id="wkrSize"><option>4</option><option selected>6</option><option>9</option></select></label>
-          <label class="wkr-opt"><span>Items par session</span>
-            <select id="wkrGoal"><option>10</option><option selected>20</option><option>40</option><option value="9999">Tout</option></select></label>
-          <label class="wkr-opt"><span>Choix des items</span>
-            <select id="wkrOrder"><option value="level">Level up d'abord</option><option value="near">Mots au même kanji ensemble</option><option value="mix">Au hasard</option></select></label>
-          <label class="wkr-opt"><span>Une carte ratée revient après</span>
-            <select id="wkrGap"><option value="3">3 cartes</option><option value="6" selected>6 cartes</option><option value="10">10 cartes</option></select></label>
+        <!-- Les <select> gardent la valeur ; js/wk-reviews.js les montre en pastilles. -->
+        <div class="wkr-opts">
+          <div class="wkr-opt"><span id="wkrSizeL">Cartes affichées</span>
+            <select id="wkrSize" aria-labelledby="wkrSizeL"><option>4</option><option selected>6</option><option>9</option></select></div>
+          <div class="wkr-opt"><span id="wkrGoalL">Par séance</span>
+            <select id="wkrGoal" aria-labelledby="wkrGoalL"><option>10</option><option selected>20</option><option>40</option><option value="9999">Tout</option></select></div>
+          <div class="wkr-opt"><span id="wkrOrderL">Ordre</span>
+            <select id="wkrOrder" aria-labelledby="wkrOrderL"><option value="level">Level up d'abord</option><option value="near">Même kanji ensemble</option><option value="mix">Au hasard</option></select></div>
+          <div class="wkr-opt"><span id="wkrGapL">Une carte ratée revient</span>
+            <select id="wkrGap" aria-labelledby="wkrGapL"><option value="3">après 3</option><option value="6" selected>après 6</option><option value="10">après 10</option></select></div>
         </div>
-        <label class="chk wkr-send"><input id="wkrSend" type="checkbox"><span><b>Envoyer les résultats à WaniKani</b><br>
-          <span class="note">Décoché : entraînement, rien ne change sur ton compte. Coché : chaque item terminé compte comme une vraie review, sans retour en arrière.</span></span></label>
+        <p class="wkr-msg wkr-bad" id="wkrSendCheck" role="alert"></p>
         <div class="row wkr-btns"><button class="primary" id="wkrGo">Charger mes reviews</button><button type="button" class="ghost" id="wkrDemo">Essayer la démo</button></div>
         <p class="wkr-msg" id="wkrQueue" role="status"></p>
         <button type="button" class="ghost hide" id="wkrSendNow">Renvoyer maintenant</button>
@@ -316,6 +320,7 @@
 
   <div id="wkrPlay" class="hide">
     <div class="wkr-head"><span class="wkr-count" id="wkrCount"></span><div class="wkr-bar"><i id="wkrFill"></i></div><span class="wkr-mode" id="wkrMode" role="status"></span><button class="link" id="wkrQuit">Arrêter</button></div>
+    <p class="notice error hide wkr-play-err" id="wkrPlayErr" role="alert"></p>
     <dl class="wkr-stats" id="wkrLive"></dl>
     <div class="wkr-grid" id="wkrGrid"></div>
     <div class="wkr-hint">
@@ -327,6 +332,8 @@
   </div>
 
   <div id="wkrDone" class="panel wkr-box hide">
+    <div class="wkr-otsu" lang="ja" aria-hidden="true">お疲れ<span>さま</span></div>
+    <div class="wkr-ring" id="wkrRing" aria-hidden="true"><b id="wkrRingN"></b></div>
     <h2 class="wkr-title" id="wkrDTitle" tabindex="-1"></h2>
     <p id="wkrDText"></p>
     <p class="wkr-msg" id="wkrDPend" role="status"></p>

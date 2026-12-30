@@ -10,7 +10,7 @@ process.env.GOOGLE_CLIENT_ID ||= "test.apps.googleusercontent.com";
 process.env.DATA_DIR ||= fs.mkdtempSync(path.join(os.tmpdir(), "kk-test-"));
 const { send, readJson } = require("../src/http");
 const { createWanikani } = require("../src/wanikani");
-const { createFakeWanikani, TOKEN } = require("./fake-wanikani");
+const { createFakeWanikani, TOKEN, TOKEN_READ_ONLY } = require("./fake-wanikani");
 
 const quiet = { warn() {}, log() {}, error() {} };
 
@@ -146,6 +146,23 @@ test("POST reviews : corps vérifié et reconstruit", async () => {
   assert.equal(again.status, 502);
   assert.equal(again.body.wk, 422);
   assert.equal(again.body.error, "Assignment is not available for review");
+  await r.close();
+});
+
+test("can-send : une clé sans reviews:create est repérée avant tout envoi, sans rien enregistrer", async () => {
+  const r = await relay({ keys: { "moi@example.com": TOKEN, "lecture@example.com": TOKEN_READ_ONLY, "fausse@example.com": "fausse" }, fetch: fake.fetch });
+  const ok = await r.call("api/wk/can-send");
+  assert.deepEqual([ok.status, ok.body], [200, { ok: true }]);
+  const ro = await r.call("api/wk/can-send", { headers: { "x-email": "lecture@example.com" } });
+  assert.deepEqual([ro.status, ro.body.ok, ro.body.wk], [200, false, 403]);
+  const bad = await r.call("api/wk/can-send", { headers: { "x-email": "fausse@example.com" } });
+  assert.deepEqual([bad.body.ok, bad.body.wk], [false, 401]);
+  assert.equal(fake.reviews.length, 0, "rien n'est enregistré");
+  assert.ok(fake.probes().every(p => JSON.parse(p.body).review.assignment_id === 0));
+  const n = fake.requests.length;
+  await r.call("api/wk/can-send");
+  assert.equal(fake.requests.length, n, "réponse gardée un moment");
+  assert.equal((await r.call("api/wk/can-send", { headers: { "x-email": "sanscle@example.com" } })).status, 503);
   await r.close();
 });
 

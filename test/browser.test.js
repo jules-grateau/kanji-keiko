@@ -7,7 +7,7 @@ const assert = require("node:assert/strict");
 const path = require("path");
 const os = require("os");
 const { startServer, sessionCookie, setKey, launchChrome, findChrome, sleep } = require("./helpers");
-const { createFakeWanikani, TOKEN, ANSWERS, SUBJECTS } = require("./fake-wanikani");
+const { createFakeWanikani, TOKEN, TOKEN_READ_ONLY, ANSWERS, SUBJECTS } = require("./fake-wanikani");
 const KANJI = SUBJECTS.filter(x => x.object === "kanji").map(x => x.data.characters);
 
 const SHOTS = process.env.SHOTS_DIR || os.tmpdir();   // captures d'écran (ordinateur, téléphone)
@@ -74,13 +74,12 @@ async function play(choose = () => null, onStep = () => {}) {
 const pendingCount = () => page.ev(`(JSON.parse(localStorage.getItem("kk-wkr-pending") || "[]")).length`);
 
 // Accueil → écran des reviews → séance avec ces réglages.
-async function startSession({ size = 4, goal = "9999", order = "level", gap = "3", send = true } = {}) {
+async function startSession({ size = 4, goal = "9999", order = "level", gap = "3" } = {}) {
   await page.ev(`(() => {
     if (!document.getElementById("wkrDone").classList.contains("hide")) document.getElementById("wkrHome2").click();
     if (document.getElementById("wkr").classList.contains("hide")) document.getElementById("wkrOpen").click();
     const set = (id, v) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event("change")); };
     set("wkrSize", "${size}"); set("wkrGoal", "${goal}"); set("wkrOrder", "${order}"); set("wkrGap", "${gap}");
-    document.getElementById("wkrSend").checked = ${send};
     document.getElementById("wkrGo").click();
   })()`);
   await page.waitFor(`!document.getElementById("wkrPlay").classList.contains("hide")`, "début de séance", 15000);
@@ -92,11 +91,11 @@ async function startSession({ size = 4, goal = "9999", order = "level", gap = "3
 
 // Chaque scénario a son serveur neuf (limite de 60 requêtes par minute remise à zéro, file d'attente vide :
 // le localStorage dépend du port), la clé WaniKani dans les réglages du compte, et un faux WaniKani remis à zéro.
-async function fresh() {
+async function fresh(key = TOKEN) {
   if (srv) await srv.stop();
   fake.reset();
   srv = await startServer({ fakeUrl: fake.url });
-  await setKey(srv.url, sessionCookie(), TOKEN);
+  await setKey(srv.url, sessionCookie(), key);
   await page.goto(srv.url);
   await page.waitFor(`!document.getElementById("home").classList.contains("hide")`, "accueil");
   await page.waitFor(`!document.getElementById("wkrEntry").classList.contains("hide") && ${text("wkrEntryCount")} === "9 reviews disponibles"`, "panneau WaniKani de l'accueil");
@@ -120,7 +119,7 @@ test("navigateur", { skip }, async t => {
       return null;
     });
     assert.ok(st.done);
-    await page.waitFor(`${text("wkrDPend")}.startsWith("9 résultats enregistrés")`, "9 enregistrés");
+    await page.waitFor(`${text("wkrDPend")}.startsWith("9 résultats enregistrés")`, "9 enregistrés (séance complète)");
     assert.equal(await page.ev(text("wkrDTitle")), "9 sur 9 du premier coup");
     assert.match(await page.ev(text("wkrDText")), /Plus rien à revoir/);
     assert.equal(fake.reviews.length, 9);
@@ -167,10 +166,9 @@ test("navigateur", { skip }, async t => {
     assert.deepEqual(page.errors, []);
   });
 
-  await t.test("Échap avant et après le départ de la carte, et au doigt ; entraînement : rien n'est envoyé", async () => {
+  await t.test("Échap avant et après le départ de la carte, et au doigt : l'erreur annulée n'est pas envoyée", async () => {
     await fresh();
-    await startSession({ size: 4, order: "mix", send: false });
-    assert.equal(await page.ev(text("wkrMode")), "Entraînement : rien n'est envoyé");
+    await startSession({ size: 4, order: "mix" });
     const wrong = "pe";   // ぺ : du kana, mais pas la bonne lecture
     const tileAt = slot => page.ev(`${STATE}.tiles[${slot}]`);
     const answerFocused = async txt => { await page.type(txt); await page.key("Enter"); await sleep(40); };
@@ -206,8 +204,15 @@ test("navigateur", { skip }, async t => {
 
     // 3) Au doigt : toucher la réponse rouge l'annule.
     f = (await toTwoFieldMeaning()).focus;
+    const rateBefore = await page.ev(text("wkrLive"));
     await answerFocused("nothing like it");
+    // Pas de verdict tant que la lecture n'est pas répondue : ni couleur, ni bonne réponse, ni réussite qui bouge.
+    assert.deepEqual(await page.ev(`(() => { const x = ${field(f.chars, "m")}; return { cls: x.className, note: x.querySelector(".wkr-note").textContent }; })()`),
+      { cls: "wkr-f wkr-held", note: "" });
+    assert.equal((await page.ev(text("wkrLive"))).match(/Réussite[^T]*/)[0], rateBefore.match(/Réussite[^T]*/)[0]);
+    await answerFocused(ANSWERS[f.chars].r);
     assert.equal(await page.ev(`${field(f.chars, "m")}.className`), "wkr-f wkr-bad");
+    assert.equal(await page.ev(`${field(f.chars, "r")}.className`), "wkr-f wkr-ok");
     await page.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
     await page.tap(`#wkrGrid .wkr-slot:nth-child(${f.slot + 1}) .wkr-f[data-k="m"] input`);
     await page.send("Emulation.setTouchEmulationEnabled", { enabled: false });
@@ -218,8 +223,9 @@ test("navigateur", { skip }, async t => {
     await play();
     assert.equal(await page.ev(text("wkrDTitle")), "9 sur 9 du premier coup", "les erreurs annulées ne comptent pas, chaque item vu une fois");
     assert.match(await page.ev(text("wkrDStats")), /Erreurs0/);
-    assert.match(await page.ev(text("wkrDPend")), /Mode entraînement : rien n'a été envoyé/);
-    assert.equal(fake.posts().length, 0);
+    await page.waitFor(`${text("wkrDPend")}.startsWith("9 résultats enregistrés")`, "9 enregistrés");
+    assert.equal(fake.reviews.length, 9);
+    assert.ok(fake.reviews.every(r => r.incorrect_meaning_answers === 0 && r.incorrect_reading_answers === 0), "erreurs annulées : rien envoyé pour elles");
     assert.deepEqual(page.errors, []);
   });
 
@@ -240,6 +246,9 @@ test("navigateur", { skip }, async t => {
       if (checked403 || !fake.posts().length) return;
       await page.waitFor(`${text("wkrMode")}.includes("envoi bloqué")`, "envoi bloqué après le 403");
       assert.match(await page.ev(text("wkrDPend")), /reviews:create/);
+      // …et en clair au-dessus des cartes, pendant la séance.
+      assert.equal(await page.ev(`document.getElementById("wkrPlayErr").classList.contains("hide")`), false);
+      assert.match(await page.ev(text("wkrPlayErr")), /^Envoi bloqué .*reviews:create/);
       checked403 = true;
       // Une fois la réponse perdue passée, trois 429 de suite (le serveur réessaie deux fois puis transmet).
       fake.script.push(...[0, 1, 2].map(() => ({ method: "POST", path: "reviews", status: 429, body: { error: "Too Many Requests" },
@@ -268,6 +277,23 @@ test("navigateur", { skip }, async t => {
     assert.deepEqual(page.errors, []);
   });
 
+  await t.test("clé sans reviews:create : dit dès l'ouverture de l'écran, pas de séance, la démo marche", async () => {
+    await fresh(TOKEN_READ_ONLY);
+    await page.ev(`document.getElementById("wkrOpen").click()`);
+    await page.waitFor(`${text("wkrSendCheck")}.includes("reviews:create")`, "message dès l'ouverture");
+    await page.ev(`document.getElementById("wkrGo").click()`);
+    await page.waitFor(`!document.getElementById("wkrErr").classList.contains("hide")`, "refus de démarrer");
+    assert.match(await page.ev(text("wkrErr")), /il lui manque la permission reviews:create/);
+    assert.equal(await page.ev(`document.getElementById("wkrPlay").classList.contains("hide")`), true, "pas de séance");
+    assert.equal(fake.posts().length, 0, "aucune vraie review tentée");
+    assert.ok(fake.probes().length >= 1);
+    await page.ev(`document.getElementById("wkrDemo").click()`);
+    await page.waitFor(`!document.getElementById("wkrPlay").classList.contains("hide")`, "démo");
+    assert.equal(await page.ev(text("wkrMode")), "Démo : rien n'est envoyé");
+    await page.ev(`document.getElementById("wkrQuit").click()`);
+    assert.deepEqual(page.errors, []);
+  });
+
   await t.test("résultat non transmis : gardé, survit au rechargement, envoyé ensuite", async () => {
     await fresh();
     await page.ev(`localStorage.removeItem("kk-wkr-refused")`);
@@ -278,6 +304,7 @@ test("navigateur", { skip }, async t => {
     assert.equal(await pendingCount(), 1);
     await page.ev(`document.getElementById("wkrQuit").click()`);
     assert.match(await page.ev(text("wkrQueue")), /en attente : 1.*WaniKani refuse ta clé/);
+    assert.match(await page.ev(text("wkrPlayErr")), /WaniKani refuse ta clé/);
     assert.equal(await page.ev(`document.getElementById("wkrSendNow").classList.contains("hide")`), false);
 
     fake.script = [];

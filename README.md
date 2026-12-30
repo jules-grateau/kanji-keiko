@@ -39,13 +39,16 @@ Pas besoin de « secret client » : le serveur vérifie seulement la signature d
 ## Reviews WaniKani
 
 L'écran **Reviews WaniKani** (panneau sur l'accueil, ou menu du compte) fait tes reviews WaniKani à plusieurs cartes à la fois :
-sens et lecture à taper sur la même carte, une carte ratée revient quelques cartes plus loin, Échap annule la dernière réponse.
-Mode entraînement (rien n'est envoyé) et démo (sans WaniKani). Indépendant de la progression d'écriture.
+sens et lecture à taper sur la même carte (le verdict ne s'affiche qu'une fois les deux répondus, pour que l'un n'aide pas l'autre), une carte ratée revient quelques cartes plus loin, Échap annule la dernière réponse.
+Chaque item terminé est envoyé à WaniKani comme une vraie review ; la démo (sans WaniKani) n'envoie rien.
+Indépendant de la progression d'écriture.
 
 Il utilise la clé de **Réglages → WaniKani** (celle des radicaux et mnémos, gardée avec le compte) : chacun ses reviews,
-rien à configurer sur le serveur. Pour envoyer des résultats, la clé doit avoir la permission **reviews:create**
-([wanikani.com → Settings → API Tokens](https://www.wanikani.com/settings/personal_access_tokens)) ; une clé en lecture seule
-suffit pour le mode entraînement. Sans clé, l'écran l'explique et seule la démo marche.
+rien à configurer sur le serveur. La clé doit avoir la permission **reviews:create**
+([wanikani.com → Settings → API Tokens](https://www.wanikani.com/settings/personal_access_tokens)). WaniKani ne permet pas de lire
+les permissions d'une clé : à l'ouverture de l'écran, le serveur envoie une review pour l'assignment 0, qui n'existe pas
+(rien n'est enregistré) ; refusée pour cause de permission, l'écran le dit et ne lance pas de séance.
+Sans clé, l'écran l'explique et seule la démo marche.
 
 Pour les reviews, le navigateur n'appelle pas WaniKani : il passe par `/api/wk/…`, et le serveur appelle `https://api.wanikani.com/v2/`
 avec la clé lue dans les réglages du compte, sans transmettre `Origin`, `Referer` ni cookies ([src/wanikani.js](src/wanikani.js)).
