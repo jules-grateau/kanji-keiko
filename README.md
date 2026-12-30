@@ -38,8 +38,18 @@ Pas besoin de « secret client » : le serveur vérifie seulement la signature d
 
 ## Reviews WaniKani
 
-L'écran **Reviews WaniKani** (panneau sur l'accueil, ou menu du compte) fait tes reviews WaniKani à plusieurs cartes à la fois :
-sens et lecture à taper sur la même carte (le verdict ne s'affiche qu'une fois les deux répondus, pour que l'un n'aide pas l'autre), une carte ratée revient quelques cartes plus loin, Échap annule la dernière réponse.
+L'écran **Reviews WaniKani** (panneau sur l'accueil, ou menu du compte) fait tes reviews WaniKani, de deux façons :
+
+- **au clavier** : plusieurs cartes à la fois, sens et lecture à taper sur la même carte (le verdict ne s'affiche qu'une fois
+  les deux répondus, pour que l'un n'aide pas l'autre) ; une carte ratée revient quelques cartes plus loin ; Échap annule
+  la dernière réponse (une réponse fausse d'abord). Chaque carte partie reste dans la bande « Dernières cartes », d'où l'on
+  ouvre sa fiche ;
+- **en glissant** (téléphone) : une carte par question, sens ou lecture ; on touche pour voir la réponse, puis à droite
+  c'est bon, à gauche c'est une faute (comptée sur cette question), vers le haut la fiche de l'item ; ↶ annule le dernier choix.
+
+La fiche reprend celle de WaniKani (sens, lectures, composants, moyens mnémotechniques et indices, tes synonymes et notes,
+exemples) ; en glissant, ce qui touche une question pas encore passée y reste caché. Au départ : un choix par écran
+(mode, combien, ordre), puis un résumé « comme la dernière fois ».
 Chaque item terminé est envoyé à WaniKani comme une vraie review ; la démo (sans WaniKani) n'envoie rien.
 Indépendant de la progression d'écriture.
 

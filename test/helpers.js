@@ -116,7 +116,9 @@ async function launchChrome() {
     },
     type: text => send("Input.insertText", { text }),
     async key(name) {
-      const k = { Enter: { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" }, Escape: { key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 } }[name];
+      const k = { Enter: { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" }, Escape: { key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 },
+        " ": { key: " ", code: "Space", windowsVirtualKeyCode: 32, text: " " }, ArrowLeft: { key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 },
+        ArrowUp: { key: "ArrowUp", code: "ArrowUp", windowsVirtualKeyCode: 38 }, ArrowRight: { key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 } }[name];
       await send("Input.dispatchKeyEvent", { type: "keyDown", ...k });
       await send("Input.dispatchKeyEvent", { type: "keyUp", ...k, text: undefined });
     },
@@ -125,6 +127,13 @@ async function launchChrome() {
       const box = await page.ev(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
       await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: box.x, y: box.y }] });
       await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    },
+    // Glisser à la souris depuis le centre d'un élément, de (dx, dy) pixels, en plusieurs pas.
+    async drag(selector, dx, dy) {
+      const b = await page.ev(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+      await send("Input.dispatchMouseEvent", { type: "mousePressed", x: b.x, y: b.y, button: "left", clickCount: 1 });
+      for (let i = 1; i <= 6; i++) await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: b.x + dx * i / 6, y: b.y + dy * i / 6, button: "left", buttons: 1 });
+      await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: b.x + dx, y: b.y + dy, button: "left", clickCount: 1 });
     },
     async waitFor(expression, what = expression, timeout = 8000) {
       const end = Date.now() + timeout;
