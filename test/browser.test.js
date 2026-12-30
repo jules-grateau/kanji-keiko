@@ -74,15 +74,16 @@ async function play(choose = () => null, onStep = () => {}) {
 const pendingCount = () => page.ev(`(JSON.parse(localStorage.getItem("kk-wkr-pending") || "[]")).length`);
 
 // Accueil → écran des reviews → séance avec ces réglages.
-async function startSession({ size = 4, goal = "9999", order = "level", gap = "3" } = {}) {
+async function startSession({ size = 4, goal = "9999", order = "level", gap = "3", how = "grid" } = {}) {
   await page.ev(`(() => {
     if (!document.getElementById("wkrDone").classList.contains("hide")) document.getElementById("wkrHome2").click();
     if (document.getElementById("wkr").classList.contains("hide")) document.getElementById("wkrOpen").click();
     const set = (id, v) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event("change")); };
-    set("wkrSize", "${size}"); set("wkrGoal", "${goal}"); set("wkrOrder", "${order}"); set("wkrGap", "${gap}");
+    set("wkrHow", "${how}"); set("wkrSize", "${size}"); set("wkrGoal", "${goal}"); set("wkrOrder", "${order}"); set("wkrGap", "${gap}");
     document.getElementById("wkrGo").click();
   })()`);
-  await page.waitFor(`!document.getElementById("wkrPlay").classList.contains("hide")`, "début de séance", 15000);
+  await page.waitFor(`!document.getElementById("${how === "swipe" ? "wkrSw" : "wkrPlay"}").classList.contains("hide")`, "début de séance", 15000);
+  if (how === "swipe") return;
   // Chaque départ de carte pose un tampon (済 finie, ↻ à revoir) : on les note dans l'ordre.
   await page.ev(`window.__seals = []; new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => {
     if (n.classList && n.classList.contains("wkr-seal")) window.__seals.push(n.closest(".wkr-tile").querySelector(".wkr-char").textContent);
@@ -135,7 +136,7 @@ test("navigateur", { skip }, async t => {
     await fresh();
     // On rate le sens d'un des premiers kanji (s'il était le dernier, il reviendrait aussitôt : rien d'autre à montrer)
     // en tapant le sens d'un autre kanji : le récap doit montrer la confusion.
-    let target = null, other = null, left = false, back = null;
+    let target = null, other = null, left = false, back = null, chip = null, sheet = null;
     await startSession({ size: 4, gap: "3" });
     await play(async f => {
       if (!target && f.k === "m" && KANJI.includes(f.chars) && await page.ev("window.__seals.length") < 2) {
@@ -145,6 +146,17 @@ test("navigateur", { skip }, async t => {
       }
       return null;
     }, async st => {
+      // Bande « Dernières cartes » : la carte ratée y est, sa fiche montre tout (la carte est finie) ; Échap ferme la fiche
+      // sans annuler de réponse.
+      if (target && !chip && await page.ev(`!!document.querySelector("#wkrRecentList .wkr-chip-ko")`)) {
+        const before = await page.ev(`document.getElementById("wkrRecentList").children.length`);
+        chip = await page.ev(`(() => { const c = document.querySelector("#wkrRecentList .wkr-chip-ko"); c.click(); return c.textContent; })()`);
+        await page.waitFor(`!document.getElementById("wkrSheet").classList.contains("hide")`, "fiche ouverte");
+        sheet = await page.ev(text("wkrSheet"));
+        await page.key("Escape");
+        await page.waitFor(`document.getElementById("wkrSheet").classList.contains("hide")`, "fiche fermée");
+        assert.equal(await page.ev(`document.getElementById("wkrRecentList").children.length`), before, "Échap n'a rien annulé");
+      }
       if (!target || back) return;
       const seals = await page.ev("window.__seals");
       const gone = seals.indexOf(target);
@@ -155,6 +167,10 @@ test("navigateur", { skip }, async t => {
       }
     });
     assert.ok(back, "la carte ratée est revenue");
+    assert.equal(chip, target + "✗ sensVoir");
+    assert.match(sheet, new RegExp("Tu as répondu " + ANSWERS[other].m + " \\(sens\\)"));
+    assert.match(sheet, new RegExp("Mnémo sens de " + target));
+    assert.match(sheet, new RegExp("Mnémo lecture de " + target));
     assert.deepEqual({ ph: back.ph, value: back.value, ro: back.ro }, { ph: "Lecture : déjà bon ✓", value: "", ro: true });
     assert.ok(back.passed >= 3, "revenue après 3 autres cartes (" + back.passed + ")");
     const id = SUBJECTS.find(x => x.data.characters === target).id + 1000;
@@ -221,6 +237,19 @@ test("navigateur", { skip }, async t => {
     await sleep(50);
     assert.equal(await page.ev(`${field(f.chars, "m")}.className`), "wkr-f");
     assert.equal(await page.ev(`${field(f.chars, "m")}.querySelector(".wkr-note").textContent`), "Annulé, retape");
+    await answerFocused(ANSWERS[f.chars].m);
+
+    // 4) Faute de frappe sur le sens, lecture juste tapée ensuite : Échap annule le sens (la réponse fausse).
+    f = (await toTwoFieldMeaning()).focus;
+    await answerFocused("nothing like it");
+    await answerFocused(ANSWERS[f.chars].r);
+    assert.equal(await page.ev(`${field(f.chars, "m")}.className`), "wkr-f wkr-bad");
+    await page.key("Escape");
+    await sleep(50);
+    assert.deepEqual(await page.ev(`(() => { const m = ${field(f.chars, "m")}, r = ${field(f.chars, "r")};
+      return { m: m.className, note: m.querySelector(".wkr-note").textContent, r: r.className, focused: document.activeElement === m.querySelector("input") }; })()`),
+      { m: "wkr-f", note: "Annulé, retape", r: "wkr-f wkr-ok", focused: true });
+    await answerFocused(ANSWERS[f.chars].m);
 
     await play();
     assert.equal(await page.ev(text("wkrDTitle")), "9 sur 9 du premier coup", "les erreurs annulées ne comptent pas, chaque item vu une fois");
@@ -315,6 +344,105 @@ test("navigateur", { skip }, async t => {
     for (let i = 0; i < 50 && await pendingCount(); i++) await sleep(100);
     assert.equal(await pendingCount(), 0);
     assert.equal(fake.reviews.length, 1);
+    assert.deepEqual(page.errors, []);
+  });
+
+  await t.test("en glissant : une carte sens, une carte lecture, fautes comptées à part, ↶, fiche sans ce qui n'est pas passé", async () => {
+    await fresh();
+    await startSession({ how: "swipe", gap: "3" });
+    const CARD = `(() => {
+      if (!document.getElementById("wkrDone").classList.contains("hide")) return { done: true };
+      const c = document.querySelector("#wkrSwStack .wkr-sw-card[data-k]:not(.wkr-sw-out-r):not(.wkr-sw-out-l)");
+      return c ? { chars: c.dataset.chars, k: c.dataset.k, shown: c.classList.contains("wkr-sw-shown") } : {};
+    })()`;
+    const CUR = `#wkrSwStack .wkr-sw-card[data-k]:not(.wkr-sw-out-r):not(.wkr-sw-out-l)`;
+    const seen = [], two = c => "r" in ANSWERS[c];
+    let target = null, undone = false, dragged = false, sheet = null;
+    for (let n = 0; n < 200; n++) {
+      const c = await page.ev(CARD);
+      if (c.done) break;
+      if (!c.chars) { await sleep(60); continue; }
+      if (!c.shown) {
+        if (!seen.length) await page.tap(CUR); else await page.key(" ");   // toucher, ou Espace
+        await sleep(40);
+        assert.equal((await page.ev(CARD)).shown, true, "carte retournée");
+        seen.push(c.chars + "/" + c.k);
+        continue;
+      }
+      // Fiche d'une carte sens dont la lecture n'est pas encore passée : la lecture y est cachée.
+      if (!sheet && c.k === "m" && two(c.chars) && !seen.includes(c.chars + "/r")) {
+        await page.key("ArrowUp");
+        await page.waitFor(`!document.getElementById("wkrSheet").classList.contains("hide")`, "fiche ouverte");
+        sheet = { chars: c.chars, text: await page.ev(text("wkrSheet")) };
+        await page.key("Escape");
+        await page.waitFor(`document.getElementById("wkrSheet").classList.contains("hide")`, "fiche fermée");
+        continue;
+      }
+      if (!target && c.k === "m" && two(c.chars)) { target = c.chars; await page.key("ArrowLeft"); await sleep(260); continue; }
+      if (target && !undone) {   // ↶ (Échap) : le « bon » n'a jamais eu lieu, la même carte revient retournée
+        await page.key("ArrowRight");
+        await sleep(260);
+        await page.key("Escape");
+        await sleep(40);
+        assert.deepEqual(await page.ev(CARD), c, "↶ ramène la même carte");
+        undone = true;
+      }
+      if (undone && !dragged) { await page.drag(CUR, 160, 10); dragged = true; await sleep(260); continue; }
+      await page.key("ArrowRight");
+      await sleep(260);
+    }
+    await page.waitFor(`!document.getElementById("wkrDone").classList.contains("hide")`, "fin de séance");
+    assert.ok(target && undone && dragged && sheet, JSON.stringify({ target, undone, dragged, sheet: !!sheet }));
+
+    // Chaque question a eu sa carte ; jamais deux cartes du même item à la suite tant qu'il y a le choix.
+    for (const c of Object.keys(ANSWERS)) for (const k of Object.keys(ANSWERS[c])) assert.ok(seen.includes(c + "/" + k), "carte " + c + "/" + k);
+    const items = seen.map(x => x.split("/")[0]);
+    assert.ok(items.slice(0, 8).every((x, i) => !i || x !== items[i - 1]), "deux cartes du même item à la suite : " + items.join(" "));
+
+    assert.match(sheet.text, /Mnémo sens de|Mnémo du mot/);
+    assert.doesNotMatch(sheet.text, /Mnémo lecture de|Lecture du mot/);
+    assert.match(sheet.text, /Les lectures et leur moyen mnémotechnique : visibles une fois la carte lecture passée/);
+
+    assert.equal(await page.ev(text("wkrDTitle")), "8 sur 9 du premier coup");
+    await page.waitFor(`${text("wkrDPend")}.startsWith("9 résultats enregistrés")`, "9 enregistrés");
+    const id = SUBJECTS.find(x => x.data.characters === target).id + 1000;
+    for (const r of fake.reviews) {
+      const want = r.assignment_id === id ? [1, 0] : [0, 0];
+      assert.deepEqual([r.incorrect_meaning_answers, r.incorrect_reading_answers], want, "review de " + r.assignment_id);
+    }
+    assert.equal(fake.reviews.length, 9);
+    assert.match(await page.ev(text("wkrRecap")), /Raté : le sens/);
+    assert.deepEqual(page.errors, []);
+  });
+
+  await t.test("départ par étapes : mode, combien, ordre, puis « comme la dernière fois »", async () => {
+    await fresh();
+    await page.ev(`localStorage.removeItem("kk-wkr-options")`);
+    await page.reload();
+    await page.waitFor(`!document.getElementById("wkrEntry").classList.contains("hide")`, "accueil");
+    await page.ev(`document.getElementById("wkrOpen").click()`);
+    const vis = st => `!document.querySelector('#wkrStart [data-step="${st}"]').hidden`;
+    const pick = (id, v) => page.ev(`document.querySelector('[data-for="${id}"] [data-v="${v}"]').click()`);
+    assert.equal(await page.ev(vis("how")), true, "première fois : les étapes");
+    assert.equal(await page.ev(`document.getElementById("wkrSteps").classList.contains("hide")`), false);
+    await pick("wkrHow", "swipe");
+    assert.equal(await page.ev(vis("goal")), true);
+    await pick("wkrGoal", "10");
+    assert.equal(await page.ev(vis("order")), true);
+    await pick("wkrOrder", "mix");   // dernière étape : la séance commence
+    await page.waitFor(`!document.getElementById("wkrSw").classList.contains("hide")`, "séance en glissant", 15000);
+    await page.ev(`document.getElementById("wkrSwQuit").click()`);
+    assert.equal(await page.ev(vis("sum")), true, "ensuite : le résumé");
+    assert.equal(await page.ev(text("wkrQSum")), "On reprend comme la dernière fois ?");
+    assert.deepEqual(await page.ev(`["wkrSumHow", "wkrSumGoal", "wkrSumOrder"].map(i => document.getElementById(i).textContent)`), ["👆 En glissant", "10", "Au hasard"]);
+    assert.equal(await page.ev(`document.getElementById("wkrSumSizeRow").classList.contains("hide")`), true, "cartes à l'écran : seulement au clavier");
+    await page.ev(`document.querySelector('[data-edit="goal"]').click()`);
+    assert.equal(await page.ev(vis("goal")), true);
+    assert.equal(await page.ev(text("wkrPrev")), "← Résumé");
+    await pick("wkrGoal", "20");
+    assert.equal(await page.ev(vis("sum")), true, "un réglage changé : retour au résumé");
+    assert.equal(await page.ev(text("wkrSumGoal")), "20");
+    assert.equal(fake.reviews.length, 0);
     assert.deepEqual(page.errors, []);
   });
 

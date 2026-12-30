@@ -1,11 +1,15 @@
-// Reviews WaniKani : plusieurs cartes à la fois, sens (anglais) et lecture à taper sur la même carte.
+// Reviews WaniKani, deux modes :
+// - au clavier : plusieurs cartes à la fois, sens (anglais) et lecture à taper sur la même carte ;
+// - en glissant (téléphone) : une question par carte, sens ou lecture ; on touche pour voir la réponse et on se note
+//   (droite = bon, gauche = faute, haut = fiche de l'item). Voir « Mode Glisser » plus bas.
 // Écran #wkr de index.html, style dans css/wk-reviews.css. Conversion romaji → kana : js/vendor/wanakana.min.js.
+// Départ : un choix par écran (mode, combien, ordre), puis un résumé « comme la dernière fois ».
 //
 // Tout passe par le serveur (api/wk/…, voir src/wanikani.js), qui appelle WaniKani avec la clé de Réglages → WaniKani,
 // lue dans les réglages du compte : la page ne l'envoie pas. Pour enregistrer des reviews, la clé doit avoir la
 // permission reviews:create.
 //
-// Déroulé :
+// Déroulé au clavier :
 // - `size` cartes affichées ; une carte dont tous les champs ont reçu une réponse part et est remplacée aussitôt.
 // - Carte avec une erreur : elle part aussi, et revient `gap` cartes plus loin ; le champ déjà juste y affiche
 //   « déjà bon ✓ » sans montrer la réponse. Sans Échap, une erreur reste une erreur.
@@ -49,9 +53,12 @@ const el = (tag, cls, text) => {
 };
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const part = id => ["wkrHome", "wkrPlay", "wkrDone"].forEach(x => setHidden(x, x !== id));
+const part = id => ["wkrHome", "wkrPlay", "wkrSw", "wkrDone"].forEach(x => setHidden(x, x !== id));
 const onScreen = () => !$("wkr").classList.contains("hide");
-const playing = () => onScreen() && !$("wkrPlay").classList.contains("hide");
+const visible = id => onScreen() && !$(id).classList.contains("hide");
+const playing = () => visible("wkrPlay");                      // séance au clavier
+const inPlay = () => playing() || visible("wkrSw");            // séance, l'un ou l'autre mode
+const qs = it => it.readings.length && it.type !== "kana_vocabulary" ? ["m", "r"] : ["m"];   // questions d'un item
 
 // ---------- API (par le serveur) ----------
 
@@ -120,11 +127,11 @@ async function loadQueue() {
   const ids = as.map(a => a.data.subject_id);
   const [subs, mats] = await Promise.all([byIds("subjects", "ids", ids), byIds("study_materials", "subject_ids", ids)]);
   S.pool = new Map();
-  const sm = new Map(subs.map(s => [s.id, s])), mm = new Map(mats.map(m => [m.data.subject_id, m.data.meaning_synonyms || []]));
+  const sm = new Map(subs.map(s => [s.id, s])), mm = new Map(mats.map(m => [m.data.subject_id, m.data]));
   subs.forEach(x => S.pool.set(x.id, conv(x)));
   return as.filter(a => sm.has(a.data.subject_id)).map(a => {
-    const i = S.pool.get(a.data.subject_id);
-    return Object.assign(i, { aid: a.id, stage: a.data.srs_stage, extra: i.extra.concat(mm.get(i.id) || []) });
+    const i = S.pool.get(a.data.subject_id), my = mm.get(i.id) || {}, syn = my.meaning_synonyms || [];
+    return Object.assign(i, { aid: a.id, stage: a.data.srs_stage, extra: i.extra.concat(syn), syn, mn: my.meaning_note || "", rn: my.reading_note || "" });
   }).filter(i => i.level <= max);
 }
 
@@ -138,7 +145,8 @@ function conv(s) {
     black: aux.filter(m => m.type === "blacklist").map(m => m.meaning),
     readings: (d.readings || []).slice().sort((x, y) => y.primary - x.primary).map(r => ({ r: r.reading, t: r.type, ok: r.accepted_answer })),
     parts: d.component_subject_ids || [], sim: d.visually_similar_subject_ids || [], am: d.amalgamation_subject_ids || [],
-    mm: d.meaning_mnemonic, rm: d.reading_mnemonic,
+    mm: d.meaning_mnemonic, rm: d.reading_mnemonic, mh: d.meaning_hint || "", rh: d.reading_hint || "",
+    ctx: d.context_sentences || [], pos: d.parts_of_speech || [], syn: [], mn: "", rn: "",
   };
 }
 
@@ -154,7 +162,7 @@ function demo() {
     v(7, "増える", ["To Increase"], "ふえる", [92]), v(8, "増やす", ["To Increase Something", "To Increase"], "ふやす", [92]),
     k(9, "泊", ["Overnight", "Stay Overnight"], [["はく", "onyomi", true], ["と", "kunyomi", false]]), v(10, "案内", ["Guidance", "Information"], "あんない", [93, 94]),
     v(11, "予約", ["Reservation"], "よやく", [95, 96]), { id: 12, type: "radical", chars: "宀", meanings: ["Roof"], readings: [], parts: [] },
-  ].map(i => ({ level: 1, stage: 3, extra: [], black: [], sim: [], am: [], ...i }));
+  ].map(i => ({ level: 1, stage: 3, extra: [], black: [], sim: [], am: [], syn: [], ctx: [], pos: [], ...i }));
 }
 
 // ---------- Choix des items ----------
@@ -179,9 +187,8 @@ function arrange(q, order) {
   return q;
 }
 
-// Prochain item de la file qui n'est ni un composant ni un composé d'une carte affichée.
-function take() {
-  const on = S.tiles.filter(Boolean).map(t => t.it);
+// Prochain item de la file qui n'est ni un composant ni un composé d'une carte affichée (ou en cours).
+function take(on = S.tiles.filter(Boolean).map(t => t.it)) {
   const i = S.queue.findIndex(c => !on.some(x => x.parts.includes(c.id) || c.parts.includes(x.id)));
   return i < 0 ? null : S.queue.splice(i, 1)[0];
 }
@@ -233,20 +240,30 @@ function show(id) {
 
 function newRound() {
   clearInterval(pauseTimer);
-  const n = +$("wkrSize").value;
+  S.swipe = $("wkrHow").value === "swipe";
+  S.on = true;
   S.goal = Math.min(+$("wkrGoal").value, S.queue.length);
-  S.given = 0; S.log = []; S.last = null; S.back = []; S.passed = 0; S.seen = []; S.ms = 0;
-  S.tiles = Array(n).fill(null);
+  S.given = 0; S.log = []; S.last = null; S.undos = []; S.back = []; S.passed = 0; S.seen = []; S.ms = 0;
+  S.tiles = Array(S.swipe ? 0 : +$("wkrSize").value).fill(null);
   $("wkrGrid").replaceChildren(...S.tiles.map(() => el("div", "wkr-slot")));
-  $("wkrLast").textContent = "";
+  $("wkrRecentList").replaceChildren();
+  setHidden("wkrRecent", true);
+  lastMsg("");
   S.sent = 0; S.old = []; S.startedAt = Date.now();
   renderSendState();
-  show("wkrPlay");
-  refill();
+  if (S.swipe) {
+    swReset();
+    show("wkrSw");
+    swNext();
+  } else {
+    show("wkrPlay");
+    refill();
+    focusNext(null);
+  }
   status();
-  focusNext(null);
   clock();
 }
+const lastMsg = m => { $("wkrLast").textContent = m; $("wkrSwMode").dataset.last = m; renderSwMode(); };
 
 // Place libre : d'abord une carte ratée arrivée à échéance, sinon une nouvelle.
 function refill() {
@@ -337,11 +354,16 @@ function submit(o) {
   if (rest) {
     set(o, "held");
     S.last = o;
+    S.undos = [];
     rest.i.focus();
     return;
   }
-  S.last = o;
-  fs.filter(x => x.st === "held").concat(o).forEach(reveal);
+  const shown = fs.filter(x => x.st === "held").concat(o);
+  shown.forEach(reveal);
+  // Échap après la révélation : d'abord les réponses fausses (une faute de frappe sur le sens aussi),
+  // la plus récente en premier, puis les justes.
+  S.undos = shown.reverse().sort((a, b) => b.err - a.err);
+  S.last = S.undos.shift();
   settle(o.t);
   const bad = fs.find(x => x.st === "bad");
   if (bad) bad.i.focus(); else focusNext(o);
@@ -390,6 +412,10 @@ function revert() {
   if (!l || l.t.end) { const a = fields().find(x => x.i === document.activeElement); if (a && a.st === "open") a.i.value = ""; return; }
   const t = l.t;
   S.last = null;
+  while (S.undos && S.undos.length && !S.last) {   // Échap suivant : l'autre réponse révélée en même temps
+    const n = S.undos.shift();
+    if (n.t === t && n.st !== "open" && n.st !== "held") S.last = n;
+  }
   if (l.err) { t.miss[l.k]--; t.wrong.splice(t.wrong.map(w => w.k).lastIndexOf(l.k), 1); } else t.good[l.k] = false;
   if (t.out) {   // la carte partait ou était déjà partie : on la ramène à sa place
     clearTimeout(t.timer);
@@ -404,6 +430,7 @@ function revert() {
       $("wkrGrid").children[t.slot].replaceChildren(t.box);
     }
     t.box.querySelector(".wkr-seal")?.remove();
+    if (t.chip) { t.chip.remove(); t.chip = null; setHidden("wkrRecent", !$("wkrRecentList").children.length); }
   }
   reopen(t.f[l.k]);
   status();
@@ -414,6 +441,21 @@ function reopen(o) {
   o.i.placeholder = o.k === "m" ? "Sens (anglais)" : "Lecture";
   o.note.textContent = "Annulé, retape";
   o.i.focus();
+}
+
+// Au clavier : chaque carte partie va dans la bande « Dernières cartes » (la plus récente à gauche), d'où l'on
+// ouvre sa fiche. Elle y reste toute la séance.
+function addRecent(t, miss) {
+  const b = el("button", "wkr-chip wkr-" + t.it.type + (miss ? " wkr-chip-ko" : "")), g = el("i", "", t.it.chars || "");
+  b.type = "button";
+  g.lang = "ja";
+  if (!t.it.chars && t.it.img) { const im = el("img"); im.src = t.it.img; im.alt = "radical"; g.append(im); }
+  b.append(g, el("b", "", miss ? "✗ " + miss : "✓"), el("u", "", "Voir"));
+  b.setAttribute("aria-label", "Voir la fiche de " + (t.it.chars || t.it.meanings[0]) + (miss ? ", raté : " + miss : ", juste"));
+  b.onclick = () => openSheet({ t, k: null });
+  t.chip = b;
+  $("wkrRecentList").prepend(b);
+  setHidden("wkrRecent", false);
 }
 
 function focusNext(o) {
@@ -431,14 +473,11 @@ function settle(t) {
   const s = el("div", "wkr-seal" + (ok ? "" : " wkr-again"), ok ? "済" : "↻");
   s.title = ok ? "Terminé" : "Reviendra";
   t.box.append(s);
+  addRecent(t, ok ? "" : fs.filter(x => x.st === "miss").map(x => x.k === "m" ? "sens" : "lecture").join(", "));
   if (ok) {
     t.end = true;
     S.log.push(t);
-    if (!S.demo) {
-      pending.push({ assignment_id: t.it.aid, incorrect_meaning_answers: t.miss.m, incorrect_reading_answers: t.miss.r, label: t.it.chars || "radical " + t.it.meanings[0] });
-      savePending();
-      flush();
-    }
+    queueReview(t);
   } else {
     t.due = S.passed + +$("wkrGap").value;
     S.back.push(t);
@@ -451,15 +490,15 @@ function settle(t) {
     S.tiles[i] = null;
     refill();
     if (S.tiles.every(x => !x)) return end();
-    if (!fields().some(x => x.i === document.activeElement && (x.st === "open" || x.st === "bad"))) focusNext(null);
+    if (!S.sheet && !fields().some(x => x.i === document.activeElement && (x.st === "open" || x.st === "bad"))) focusNext(null);
     status();
   }, ok ? 450 : 300);
 }
 
 function status() {
-  const d = S.log.length;
-  $("wkrCount").textContent = d + " / " + S.goal;
-  $("wkrFill").style.width = 100 * d / S.goal + "%";
+  const d = S.log.length, sw = S.swipe ? "wkrSw" : "wkr";
+  $(sw + "Count").textContent = d + " / " + S.goal;
+  $(sw + "Fill").style.width = 100 * d / S.goal + "%";
   stats();
 }
 
@@ -504,31 +543,420 @@ function fillStats(id, rows) {
     return d;
   }));
 }
-function stats() { fillStats("wkrLive", [["Réussite", rate()], ["Sans faute", clean()], ["Temps", mmss(S.ms)], ["Items / min", perMin()], ["Fin estimée", eta()]]); }
+function stats() {
+  if (S.swipe) fillStats("wkrSwLive", [["Réussite", rate()], ["Sans faute", clean()], ["Temps", mmss(S.ms)]]);
+  else fillStats("wkrLive", [["Réussite", rate()], ["Sans faute", clean()], ["Temps", mmss(S.ms)], ["Items / min", perMin()], ["Fin estimée", eta()]]);
+}
 // Chronomètre : il s'arrête quand l'onglet est caché.
 function clock() {
   clearInterval(clockTimer);
   let last = Date.now();
   clockTimer = setInterval(() => {
     const n = Date.now();
-    if (!playing()) return clearInterval(clockTimer);
+    if (!inPlay()) return clearInterval(clockTimer);
     if (!document.hidden) S.ms += n - last;
     last = n;
     stats();
   }, 1000);
 }
 
+// Item fini (tout juste) : sa review part, sauf en démo.
+function queueReview(t) {
+  if (S.demo) return;
+  pending.push({ assignment_id: t.it.aid, incorrect_meaning_answers: t.miss.m, incorrect_reading_answers: t.miss.r, label: t.it.chars || "radical " + t.it.meanings[0] });
+  savePending();
+  flush();
+}
+
+// ---------- Mode Glisser : une question par carte ----------
+//
+// Chaque item donne une carte « sens » et, s'il a une lecture, une carte « lecture » : les fautes sont comptées
+// à part, comme sur WaniKani. Quelques items sont en cours à la fois (OPEN) et leurs cartes se mélangent, si bien
+// que les deux cartes d'un item ne se suivent pas (sauf s'il ne reste que lui). Une carte ratée revient `gap`
+// cartes plus loin. On touche pour voir la réponse, puis droite = bon, gauche = faute, haut = fiche de l'item ;
+// au clavier : Espace, ← →, ↑. ↶ (ou Échap) annule le dernier choix. Un item fini attend le choix suivant
+// (ou la sortie) pour partir : jusque-là ↶ peut encore l'annuler.
+
+const OPEN = 4, FLY = 200, SWIPE_X = 80, SWIPE_UP = 70;
+
+function swReset() {
+  clearTimeout(S.endTimer);
+  closeSheet();
+  Object.assign(S, { open: [], wait: [], q: null, undo: null, toSend: null, recent: [], busy: false });
+}
+
+// Met un item de plus en cours. Faux s'il n'y en a plus (ou s'il faut attendre qu'un item en cours finisse).
+function swOpenItem() {
+  if (S.given >= S.goal || !S.queue.length) return false;
+  const it = take(S.open.map(x => x.it)) || (S.open.length ? null : S.queue.shift());
+  if (!it) return false;
+  const t = { it, miss: { m: 0, r: 0 }, good: {}, wrong: [], f: {}, left: new Set(qs(it)) };
+  qs(it).forEach(k => { t.f[k] = null; });   // les questions de l'item (les statistiques les comptent)
+  S.given++;
+  S.seen.push(t);
+  S.open.push(t);
+  return true;
+}
+
+// Prochaine carte : une carte ratée arrivée à échéance, sinon une question au hasard d'un autre item que les
+// deux dernières cartes.
+function swPick() {
+  while (S.open.length < OPEN && swOpenItem());
+  const waits = (t, k) => S.wait.some(w => w.t === t && w.k === k);
+  const due = S.wait.filter(w => w.due <= S.passed);
+  let c = S.open.flatMap(t => [...t.left].filter(k => !waits(t, k)).map(k => ({ t, k }))).concat(due);
+  if (!c.length && swOpenItem()) return swPick();
+  if (!c.length && S.wait.length) c = [S.wait.reduce((a, b) => a.due <= b.due ? a : b)];   // rien d'autre : on n'attend pas
+  if (!c.length) return null;
+  const fresh = c.filter(x => !S.recent.includes(x.t)), from = fresh.length ? fresh : c;
+  const q = from.find(x => S.wait.includes(x)) || from[Math.random() * from.length | 0];
+  const w = S.wait.includes(q) ? q : null;
+  if (w) S.wait.splice(S.wait.indexOf(w), 1);
+  return { t: q.t, k: q.k, shown: false, fromWait: w };
+}
+
+function swNext() {
+  S.q = swPick();
+  if (S.q) S.recent = [S.q.t].concat(S.recent.filter(x => x !== S.q.t)).slice(0, 2);
+  swRender();
+  if (!S.q) S.endTimer = setTimeout(end, S.undo ? 1500 : 0);   // un instant pour un dernier ↶
+}
+
+function swRender() {
+  const q = S.q, st = $("wkrSwStack");
+  const left = S.open.reduce((a, t) => a + t.left.size, 0) + S.queue.length * (S.given < S.goal ? 1 : 0);
+  const under = left > 1 ? [el("div", "wkr-sw-card wkr-sw-under2"), el("div", "wkr-sw-card wkr-sw-under")] : [];
+  under.forEach(u => u.setAttribute("aria-hidden", "true"));
+  if (q) st.replaceChildren(...under, swCard(q));
+  else {
+    const f = el("div", "wkr-sw-card wkr-sw-fin");
+    f.append(el("b", "", "Terminé"), el("span", "", "Le bilan arrive…"));
+    st.replaceChildren(f);
+  }
+  $("wkrSwNo").disabled = $("wkrSwYes").disabled = !(q && q.shown);
+  $("wkrSwUndo").disabled = !S.undo;
+  const h = $("wkrSwHelp");
+  h.replaceChildren();
+  if (q && q.shown) h.append(el("span", "", "← faute · bon → · ↑ fiche"), el("span", "wkr-keys", " · au clavier : ← →, ↑, Échap pour annuler"));
+  else if (q) h.append(el("span", "wkr-keys", "Au clavier : Espace pour retourner"));
+  status();
+}
+
+function swCard(q) {
+  const { t, k } = q, it = t.it, n = (it.chars || "").length;
+  const c = el("article", "wkr-sw-card wkr-" + it.type + (q.shown ? " wkr-sw-shown" : ""));
+  c.dataset.k = k;
+  c.dataset.chars = it.chars || it.meanings[0];
+  c.tabIndex = 0;
+  c.setAttribute("aria-label", (k === "m" ? "Sens" : "Lecture") + " de " + (it.chars || "ce radical") + (q.shown ? "" : " : touche pour voir la réponse"));
+  const head = el("div", "wkr-sw-head");
+  const ch = el("div", "wkr-sw-char" + (n > 6 ? " wkr-xlong" : n > 3 ? " wkr-long" : ""));
+  ch.lang = "ja";
+  if (it.chars) ch.textContent = it.chars;
+  else if (it.img) { const im = el("img"); im.src = it.img; im.alt = "radical"; ch.append(im); }
+  head.append(el("span", "wkr-kind", KIND[it.type]), el("span", "wkr-sw-lv", "Niveau " + it.level + (STG[it.stage] ? " · " + STG[it.stage] : "")), ch,
+    el("div", "wkr-sw-q wkr-sw-q-" + k, k === "m" ? "意味 · Sens ?" : "読み · Lecture ?"),
+    el("div", "wkr-sw-stamp wkr-sw-ok", "Bon ✓"), el("div", "wkr-sw-stamp wkr-sw-ko", "Faute ✗"));
+  c.append(head, q.shown ? swAnswer(q) : el("p", "wkr-sw-tap", "Touche pour voir la réponse"));
+  swGestures(c, q);
+  return c;
+}
+
+function swAnswer({ t, k }) {
+  const it = t.it, a = el("div", "wkr-sw-ans");
+  if (k === "m") {
+    a.append(el("small", "", "Sens"), el("b", "", it.meanings[0]));
+    const more = it.meanings.slice(1).concat(it.extra.filter(x => !it.syn.includes(x)));
+    const line = [more.join(", "), it.syn.length ? "tes synonymes : " + it.syn.join(", ") : ""].filter(Boolean).join(" · ");
+    if (line) a.append(el("span", "", line));
+  } else {
+    const ok = it.readings.filter(r => r.ok), other = it.readings.filter(r => !r.ok);
+    const b = el("b", "", ok.map(r => r.r).join("、"));
+    b.lang = "ja";
+    a.append(el("small", "", it.type === "kanji" && ok[0] && ok[0].t ? "Lecture attendue · " + yomi(ok[0].t) : "Lecture"), b);
+    if (other.length) {
+      const o = el("span", "", other.map(r => (r.t ? yomi(r.t).split(" ")[0] + " : " : "") + r.r).join(" · "));
+      o.lang = "ja";
+      a.append(o);
+    }
+  }
+  a.append(el("p", "wkr-sw-up", "↑ glisse vers le haut pour la fiche"));
+  return a;
+}
+
+// Toucher : retourner. Glisser : à droite bon, à gauche faute (carte retournée), vers le haut la fiche.
+function swGestures(c, q) {
+  let p = null;
+  const reset = () => { c.style.transition = ""; c.style.transform = ""; c.style.removeProperty("--wkr-sw-ok"); c.style.removeProperty("--wkr-sw-ko"); };
+  c.addEventListener("pointerdown", e => {
+    if (S.busy || e.button > 0) return;
+    p = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    try { c.setPointerCapture(e.pointerId); } catch (x) {}
+    c.style.transition = "none";
+  });
+  c.addEventListener("pointermove", e => {
+    if (!p || e.pointerId !== p.id) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    if (q.shown && Math.abs(dx) > Math.abs(dy)) {
+      c.style.transform = "translateX(" + dx + "px) rotate(" + dx / 18 + "deg)";
+      c.style.setProperty("--wkr-sw-ok", Math.max(0, Math.min(1, dx / SWIPE_X)));
+      c.style.setProperty("--wkr-sw-ko", Math.max(0, Math.min(1, -dx / SWIPE_X)));
+    } else if (dy < 0) c.style.transform = "translateY(" + dy / 2.5 + "px)";
+  });
+  c.addEventListener("pointerup", e => {
+    if (!p || e.pointerId !== p.id) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    p = null;
+    if (q.shown && Math.abs(dx) > Math.abs(dy) && Math.abs(dx) >= SWIPE_X) return swGrade(dx > 0);
+    reset();
+    if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return swFlip();
+    if (-dy >= SWIPE_UP && -dy > Math.abs(dx)) return q.shown ? openSheet() : swFlip();
+  });
+  c.addEventListener("pointercancel", () => { p = null; reset(); });
+}
+
+function swFlip() {
+  if (!S.q || S.q.shown || S.busy) return;
+  S.q.shown = true;
+  swRender();
+  const c = $("wkrSwStack").lastElementChild;
+  c.classList.add("wkr-sw-flip");
+  c.focus({ preventScroll: true });
+}
+
+function swGrade(ok) {
+  const q = S.q;
+  if (!q || !q.shown || S.busy) return;
+  swCommit();   // l'item fini juste avant part maintenant
+  const { t, k } = q;
+  S.undo = { q, ok, recent: S.recent.slice(), done: false };
+  S.passed++;
+  if (ok) {
+    t.left.delete(k);
+    t.good[k] = true;
+    if (!t.left.size) {
+      t.end = true;
+      S.log.push(t);
+      S.open.splice(S.open.indexOf(t), 1);
+      S.undo.done = true;
+      S.toSend = t;
+    }
+  } else {
+    t.miss[k]++;
+    t.wrong.push({ k, v: "" });
+    S.wait.push({ t, k, due: S.passed + +$("wkrGap").value });
+  }
+  const c = $("wkrSwStack").lastElementChild;
+  S.busy = true;
+  c.style.transition = "";
+  c.style.transform = "";
+  c.classList.add(ok ? "wkr-sw-out-r" : "wkr-sw-out-l");
+  status();
+  setTimeout(() => { S.busy = false; if (visible("wkrSw")) swNext(); }, FLY);
+}
+
+// ↶ : le dernier choix n'a jamais eu lieu ; sa carte revient, retournée.
+function swUndo() {
+  const u = S.undo;
+  if (!u || S.busy) return;
+  S.undo = null;
+  clearTimeout(S.endTimer);
+  if (S.q && S.q.fromWait) S.wait.push(S.q.fromWait);   // la carte affichée n'a pas été jouée : elle reprend sa place
+  const { t, k } = u.q;
+  S.passed--;
+  if (u.ok) {
+    t.left.add(k);
+    t.good[k] = false;
+    if (u.done) { t.end = false; S.log.splice(S.log.indexOf(t), 1); S.open.push(t); S.toSend = null; }
+  } else {
+    t.miss[k]--;
+    t.wrong.splice(t.wrong.map(w => w.k).lastIndexOf(k), 1);
+    S.wait = S.wait.filter(w => !(w.t === t && w.k === k));
+  }
+  S.recent = u.recent;
+  S.q = { t, k, shown: true, fromWait: null };
+  swRender();
+  $("wkrSwStack").lastElementChild.focus({ preventScroll: true });
+}
+
+// L'item fini attendait un éventuel ↶ : sa review part.
+function swCommit() {
+  const t = S.toSend;
+  if (!t) return;
+  S.toSend = null;
+  if (S.undo && S.undo.q.t === t) S.undo = null;
+  queueReview(t);
+}
+
+function renderSwMode() {
+  const m = $("wkrSwMode");
+  m.textContent = [m.dataset.counts, m.dataset.last].filter(Boolean).join(" · ");
+}
+
+// ---------- Fiche de l'item (glisser vers le haut), à la WaniKani ----------
+// Comme sur WaniKani, ce qui touche une question pas encore passée (le sens ou la lecture) reste caché.
+
+const MARK = { radical: "wkr-m-rad", kanji: "wkr-m-kan", vocabulary: "wkr-m-voc", reading: "wkr-m-rd", meaning: "wkr-m-mean", ja: "" };
+// Texte WaniKani (balises <radical>, <kanji>, <reading>…) → éléments, sans jamais interpréter d'autre HTML.
+function rich(html, cls) {
+  const src = new DOMParser().parseFromString("<body>" + html, "text/html").body, out = el("p", cls);
+  const walk = (from, to) => from.childNodes.forEach(n => {
+    if (n.nodeType === 3) return to.append(n.textContent);
+    if (n.nodeType !== 1) return;
+    const name = n.nodeName.toLowerCase();
+    if (name in MARK) { const x = el("span", MARK[name]); if (name === "ja") x.lang = "ja"; walk(n, x); to.append(x); }
+    else walk(n, to);
+  });
+  walk(src, out);
+  return out;
+}
+
+// `q` : { t, k } ; k = la question en cours (en glissant), null = carte finie (au clavier : tout est passé).
+function openSheet(q = S.q) {
+  if (!q || (q.k && !q.shown)) return;
+  if (!S.sheet) S.sheetFrom = document.activeElement;
+  S.sheet = q;
+  swSheet(q);
+  setHidden("wkrSheetBg", false);
+  setHidden("wkrSheet", false);
+  $("wkrSheet").scrollTop = 0;
+  $("wkrSheet").focus({ preventScroll: true });
+  const it = q.t.it;
+  need(it.parts.concat(it.am.slice(0, 12))).then(() => { if (S.sheet === q) swSheet(q); }).catch(() => {});
+}
+function closeSheet() {
+  const was = S.sheet;
+  S.sheet = null;
+  setHidden("wkrSheetBg", true);
+  setHidden("wkrSheet", true);
+  if (!was) return;
+  if (visible("wkrSw")) { const c = $("wkrSwStack").lastElementChild; if (c) c.focus({ preventScroll: true }); }
+  else if (S.sheetFrom && S.sheetFrom.isConnected) S.sheetFrom.focus({ preventScroll: true });
+}
+
+function swSheet({ t, k }) {
+  const it = t.it, hasR = qs(it).includes("r");
+  const passed = x => x === k || !!t.good[x] || t.miss[x] > 0 || (t.f[x] && t.f[x].st && t.f[x].st !== "open" && t.f[x].st !== "held");
+  const M = passed("m"), R = hasR && passed("r");
+  const sec = (title, ...kids) => { const d = el("section"); d.append(el("h4", "", title), ...kids.filter(Boolean)); return d; };
+  const chips = list => {
+    const d = el("div", "wkr-sheet-parts");
+    list.forEach(x => {
+      const c = el("span", "wkr-" + x.type), g = el("i", "", x.chars || "");
+      g.lang = "ja";
+      if (!x.chars && x.img) { const im = el("img"); im.src = x.img; im.alt = ""; g.append(im); }
+      c.append(g, el("small", "", x.meanings[0]));
+      d.append(c);
+    });
+    return d;
+  };
+  const note = txt => el("p", "wkr-mine", txt);
+  const noStory = () => note(S.demo ? "La démo n'en a pas : avec ta clé, ce sont ceux de WaniKani qui s'affichent ici."
+    : "WaniKani n'en donne pas pour cet item.");
+
+  const hd = el("div", "wkr-sheet-hd"), ch = el("div", "wkr-sheet-c wkr-" + it.type, it.chars || ""), tt = el("div"), h = el("b", "", M ? it.meanings[0] : read(it));
+  ch.lang = "ja";
+  if (!it.chars && it.img) { const im = el("img"); im.src = it.img; im.alt = "radical"; ch.append(im); }
+  h.id = "wkrSheetT";
+  tt.append(h, el("span", "", KIND[it.type] + " · niveau " + it.level + (STG[it.stage] ? " · " + STG[it.stage] : "")));
+  hd.append(ch, tt);
+  const out = [];
+  const typed = t.wrong.filter(w => w.v);
+  if (typed.length) {
+    const p = el("p", "wkr-sheet-you", "Tu as répondu ");
+    typed.forEach((w, n) => { if (n) p.append(", "); p.append(el("s", "", w.v), " (" + (w.k === "m" ? "sens" : "lecture") + ")"); });
+    out.push(p);
+  }
+
+  const colM = [], colR = [];
+  if (M) {
+    const p = el("p");
+    p.append(el("b", "", it.meanings[0]));
+    const more = it.meanings.slice(1).concat(it.extra.filter(x => !it.syn.includes(x)));
+    if (more.length) p.append(", " + more.join(", "));
+    if (it.syn.length) p.append(el("span", "wkr-mine", " · tes synonymes : " + it.syn.join(", ")));
+    colM.push(sec("Sens", p));
+    if (it.pos.length) colM.push(sec("Nature", el("p", "", it.pos.join(", "))));
+    const parts = it.parts.map(id => S.pool.get(id)).filter(Boolean);
+    if (parts.length) colM.push(sec(it.type === "kanji" ? "Radicaux" : "Kanji", chips(parts)));
+    colM.push(sec("Moyen mnémotechnique · sens", it.mm ? rich(it.mm) : noStory(), it.mh && rich(it.mh, "wkr-hint")));
+    if (it.mn) colM.push(sec("Ta note · sens", note(it.mn)));
+  }
+  if (R) {
+    if (it.type === "kanji") {
+      const d = el("div", "wkr-sheet-rd");
+      for (const [ty, name] of [["onyomi", "on'yomi"], ["kunyomi", "kun'yomi"], ["nanori", "nanori"]]) {
+        const rs = it.readings.filter(r => r.t === ty), x = el("div", rs.some(r => r.ok) ? "" : "wkr-off"), b = el("b", "", rs.map(r => r.r).join("、") || "–");
+        b.lang = "ja";
+        x.append(el("small", "", name), b);
+        d.append(x);
+      }
+      colR.push(sec("Lectures", d));
+    } else {
+      const b = el("p", "wkr-sheet-big", read(it));
+      b.lang = "ja";
+      colR.push(sec("Lecture", b));
+    }
+    colR.push(sec("Moyen mnémotechnique · lecture", it.rm ? rich(it.rm) : noStory(), it.rh && rich(it.rh, "wkr-hint")));
+    if (it.rn) colR.push(sec("Ta note · lecture", note(it.rn)));
+  }
+  if (M && it.ctx.length) {
+    out.push(sec("Exemples", ...it.ctx.slice(0, 3).map(c => {
+      const d = el("div", "wkr-sheet-ex"), j = el("p", "", c.ja);
+      j.lang = "ja";
+      d.append(j, el("small", "", c.en));
+      return d;
+    })));
+  }
+  const words = M && it.type === "kanji" ? it.am.map(id => S.pool.get(id)).filter(Boolean).slice(0, 12) : [];
+  if (words.length) out.push(sec("Mots qui l'utilisent", chips(words)));
+  if (!M) colM.push(el("p", "wkr-lock", "🔒 Le sens et son moyen mnémotechnique : visibles une fois la carte sens passée."));
+  if (hasR && !R) colR.push(el("p", "wkr-lock", "🔒 Les lectures et leur moyen mnémotechnique : visibles une fois la carte lecture passée."));
+  const close = el("button", "ghost wkr-sheet-close", "Fermer"), x = el("button", "link wkr-sheet-x", "Fermer · Échap");
+  close.type = x.type = "button";
+  close.onclick = x.onclick = closeSheet;
+  // Sur ordinateur : le sens à gauche, la lecture à droite, le reste dessous.
+  const body = el("div", "wkr-sheet-body"), cols = el("div", "wkr-sheet-cols"), cm = el("div"), cr = el("div");
+  cm.append(...colM);
+  cr.append(...colR);
+  cols.append(cm, cr);
+  const extra = out.splice(typed.length ? 1 : 0);
+  body.append(...out, cols, ...extra);
+  $("wkrSheet").replaceChildren(el("div", "wkr-sheet-grab"), x, hd, body, close);
+}
+
+function initSwipe() {
+  $("wkrSwNo").onclick = () => swGrade(false);
+  $("wkrSwYes").onclick = () => swGrade(true);
+  $("wkrSwUndo").onclick = swUndo;
+  $("wkrSheetBg").onclick = closeSheet;
+  // Fiche : la tirer vers le bas la ferme.
+  let y = null;
+  $("wkrSheet").addEventListener("pointerdown", e => { y = $("wkrSheet").scrollTop <= 0 && e.target.closest(".wkr-sheet-grab, .wkr-sheet-hd") ? e.clientY : null; });
+  $("wkrSheet").addEventListener("pointerup", e => { if (y != null && e.clientY - y > 60) closeSheet(); y = null; });
+  document.addEventListener("keydown", e => {
+    if (!visible("wkrSw") || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+    const k = e.key;
+    if (S.sheet) { if (k === "Escape" || k === "ArrowDown") { e.preventDefault(); closeSheet(); } return; }
+    if ((k === "Enter" || k === " ") && e.target.closest && e.target.closest("button, a, input, summary")) return;   // le bouton s'en charge
+    const act = { " ": swFlip, Enter: swFlip, ArrowRight: () => swGrade(true), ArrowLeft: () => swGrade(false),
+      ArrowUp: () => (S.q && S.q.shown ? openSheet() : swFlip()), Escape: swUndo, Backspace: swUndo }[k];
+    if (act) { e.preventDefault(); act(); }
+  });
+}
+
 // ---------- Récap : à quoi ressemble ce que tu as raté ----------
 
 const same = (a, b) => a === b || (b.length > 5 && lev(a, b) <= 1);
-const hit = (c, w) => w.k === "m" ? c.meanings.concat(c.extra).some(m => same(norm(w.v), norm(m))) : c.readings.some(r => hira(r.r) === w.v);
+const hit = (c, w) => !w.v ? false : w.k === "m" ? c.meanings.concat(c.extra).some(m => same(norm(w.v), norm(m))) : c.readings.some(r => hira(r.r) === w.v);
+// Subjects pas encore chargés (composants, kanji proches…), gardés dans S.pool.
+async function need(ids) {
+  ids = [...new Set(ids)].filter(i => !S.pool.has(i));
+  if (ids.length && !S.demo) (await byIds("subjects", "ids", ids)).forEach(x => S.pool.set(x.id, conv(x)));
+}
 // Va chercher les kanji qui partagent des radicaux, et les mots qui partagent un kanji.
 async function widen(its) {
   if (S.demo) return;
-  const need = async ids => {
-    ids = [...new Set(ids)].filter(i => !S.pool.has(i));
-    if (ids.length) (await byIds("subjects", "ids", ids)).forEach(x => S.pool.set(x.id, conv(x)));
-  };
   const parts = i => i.parts.map(p => S.pool.get(p)).filter(Boolean);
   await need(its.flatMap(i => i.parts.concat(i.sim)));
   await need(its.flatMap(i => parts(i).flatMap(p => p.am.concat(p.sim))));
@@ -559,9 +987,12 @@ function recap(bad, ready) {
     };
     row.append(card(a, "wkr-first"), ...ks.map(k => card(k.c, k.h ? "wkr-hit" : "")));
     b.append(row);
-    const p = el("p", "", "Tu as répondu ");
-    t.wrong.forEach((w, n) => { if (n) p.append(", "); p.append(el("s", "", w.v)); });
-    b.append(p);
+    const typed = t.wrong.filter(w => w.v);
+    if (typed.length) {
+      const p = el("p", "", "Tu as répondu ");
+      typed.forEach((w, n) => { if (n) p.append(", "); p.append(el("s", "", w.v)); });
+      b.append(p);
+    } else b.append(el("p", "", "Raté : " + [...new Set(t.wrong.map(w => w.k === "m" ? "le sens" : "la lecture"))].join(" et ")));
     const h = ks.find(k => k.h);
     if (h) b.append(el("p", "", "Confusion probable avec " + h.c.chars + (read(h.c) ? " (" + read(h.c) + ")" : "") + " : c'est lui, « " + h.h.v + " »."));
     const mn = [a.mm && t.miss.m && a.mm, a.rm && t.miss.r && a.rm].filter(Boolean);
@@ -622,7 +1053,7 @@ async function flush() {
       else {
         S.sent++;
         const a = j && j.resources_updated && j.resources_updated.assignment;
-        if (t && a) $("wkrLast").textContent = p.label + " : " + (STG[t.it.stage] || "") + " → " + (STG[a.data.srs_stage] || "");
+        if (t && a) lastMsg(p.label + " : " + (STG[t.it.stage] || "") + " → " + (STG[a.data.srs_stage] || ""));
       }
     } catch (e) {
       if (!e.refused) { sendErr = e.message; retry = e.retry; break; }
@@ -664,8 +1095,10 @@ function renderSendState() {
   const last = refused[refused.length - 1];
   const playErr = live && blocked ? "Envoi bloqué (" + plural(pending.length, "résultat") + " en attente, rien n'est perdu) : " + sendErr
     : live && last && last.at >= S.startedAt ? "Refusé par WaniKani : " + last.label + " : " + last.why : "";
-  $("wkrPlayErr").textContent = playErr;
-  setHidden("wkrPlayErr", !playErr);
+  for (const id of ["wkrPlayErr", "wkrSwErr"]) { $(id).textContent = playErr; setHidden(id, !playErr); }
+  $("wkrSwMode").dataset.counts = m.textContent;
+  $("wkrSwMode").classList.toggle("wkr-ko", m.classList.contains("wkr-ko"));
+  renderSwMode();
 
   // Écran de départ : ce qui attend encore d'une séance précédente, et ce que WaniKani a refusé.
   const q = $("wkrQueue");
@@ -715,7 +1148,9 @@ async function checkSend() {
 // ---------- Fin de séance ----------
 
 function end() {
-  if (!playing()) return;
+  if (!inPlay()) return;
+  swCommit();
+  closeSheet();
   S.rounds++;
   const miss = S.log.filter(missed), n = S.log.length, left = S.queue.length;
   $("wkrDTitle").textContent = (n - miss.length) + " sur " + n + " du premier coup";
@@ -724,6 +1159,10 @@ function end() {
   $("wkrDText").textContent = (left ? "Il reste " + plural(left, "item") + ". À ce rythme, tu auras tout fini dans " + dur(left * S.ms / n) + ". " : "Plus rien à revoir pour l'instant. ")
     + (left && S.rounds % 2 === 0 ? "Deux sessions d'affilée : lève-toi deux minutes avant la suite." : "");
   fillStats("wkrDStats", [["Réussite", rate()], ["Sans faute", clean()], ["Temps", mmss(S.ms)], ["Items / min", perMin()], ["Erreurs", String(miss.reduce((a, t) => a + t.wrong.length, 0))]]);
+  if (n && S.ms > 10000) {   // rythme, pour estimer la durée d'une séance sur l'écran de départ
+    const o = load(KEY_OPT, {}) || {}, v = S.ms / n;
+    save(KEY_OPT, Object.assign(o, { msPer: o.msPer ? (o.msPer + v) / 2 : v }));
+  }
   recap(miss, S.demo);
   if (miss.length && !S.demo) {
     const log = S.log, w = el("p", "note", "Recherche des kanji proches…");
@@ -753,12 +1192,18 @@ function pause() {
 
 // Retour à l'écran de départ (la séance est abandonnée ; ce qui a été envoyé l'est).
 function home() {
+  swCommit();   // en glissant, le dernier item fini part (il n'attendait plus qu'un éventuel ↶)
+  closeSheet();
   clearInterval(pauseTimer);
   clearInterval(clockTimer);
+  clearTimeout(S.endTimer);
+  S.on = false;
   S.queue = [];
   S.log = [];
   S.tiles = [];
   $("wkrGrid").replaceChildren();
+  $("wkrSwStack").replaceChildren();
+  startView();
   show("wkrHome");
   renderSendState();
   if (wkrStatus.enabled) countReviews();   // nombre à jour sur l'écran de départ
@@ -768,44 +1213,96 @@ function home() {
 
 const err = m => { $("wkrErr").textContent = m; setHidden("wkrErr", !m); };
 
+// ---------- Écran de départ : un choix par écran, puis un résumé ----------
+
+const OPT = [["wkrHow", "how"], ["wkrSize", "size"], ["wkrOrder", "order"], ["wkrGoal", "goal"], ["wkrGap", "gap"]];
+const WIZARD = ["how", "goal", "order"];
+const SEL = { how: "wkrHow", goal: "wkrGoal", order: "wkrOrder", gap: "wkrGap", size: "wkrSize" };
+let flow = { kind: "sum", step: "sum" };   // kind : "wiz" (les étapes à la suite), "one" (un réglage depuis le résumé), "sum"
+
 function saveOptions() {
-  save(KEY_OPT, { size: $("wkrSize").value, order: $("wkrOrder").value, goal: $("wkrGoal").value, gap: $("wkrGap").value });
+  const o = load(KEY_OPT, {}) || {};
+  OPT.forEach(([id, k]) => { o[k] = $(id).value; });
+  save(KEY_OPT, o);
 }
+// Rien d'enregistré : mode selon l'appareil (écran tactile sans souris → en glissant). Renvoie vrai si des réglages existaient.
 function loadOptions() {
-  const o = load(KEY_OPT, null);
-  if (!o) return;
-  for (const [id, k] of [["wkrSize", "size"], ["wkrOrder", "order"], ["wkrGoal", "goal"], ["wkrGap", "gap"]]) {
+  const o = load(KEY_OPT, null) || {};
+  $("wkrHow").value = matchMedia("(hover: none)").matches ? "swipe" : "grid";
+  for (const [id, k] of OPT) {
     if (o[k] && [...$(id).options].some(x => x.value === String(o[k]))) $(id).value = o[k];
   }
+  return !!o.how;
 }
-// Réglages en pastilles : le <select> (caché) garde la valeur et la sauvegarde, les boutons le pilotent.
-const OPT_IDS = ["wkrSize", "wkrGoal", "wkrOrder", "wkrGap"];
-function buildChips() {
-  for (const id of OPT_IDS) {
-    const s = $(id), g = el("div", "wkr-chips");
-    g.setAttribute("role", "group");
-    g.setAttribute("aria-labelledby", id + "L");
-    for (const o of s.options) {
-      const b = el("button", "", o.textContent);
-      b.type = "button";
-      b.dataset.v = o.value;
-      b.onclick = () => { s.value = o.value; s.dispatchEvent(new Event("change")); };
-      g.append(b);
-    }
-    s.hidden = true;
-    s.after(g);
-    s.addEventListener("change", syncChips);
-  }
-  syncChips();
+const label = (id, v = $(id).value) => {
+  const b = document.querySelector('[data-for="' + id + '"] [data-v="' + v + '"] b');
+  return b ? b.textContent : "";
+};
+function syncPicks() {
+  document.querySelectorAll("#wkrStart [data-for]").forEach(g => {
+    const v = $(g.dataset.for).value;
+    g.querySelectorAll("[data-v]").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === v));
+  });
+  $("wkrSumHow").textContent = ($("wkrHow").value === "swipe" ? "👆 " : "⌨️ ") + label("wkrHow");
+  $("wkrSumGoal").textContent = label("wkrGoal");
+  $("wkrSumOrder").textContent = label("wkrOrder");
+  $("wkrSumGap").textContent = label("wkrGap");
+  $("wkrSumSize").textContent = label("wkrSize");
+  setHidden("wkrSumSizeRow", $("wkrHow").value !== "grid");
+  renderGoals();
 }
-function syncChips() {
-  for (const id of OPT_IDS) {
-    const v = $(id).value;
-    $(id).nextElementSibling.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === v));
-  }
+// Durée estimée de chaque choix, d'après le rythme des séances précédentes.
+function renderGoals() {
+  const per = (load(KEY_OPT, {}) || {}).msPer, n = wkrStatus.available;
+  const est = k => per ? "≈ " + Math.max(1, Math.round(k * per / 60000)) + " min" : "";
+  $("wkrT10").textContent = est(10);
+  $("wkrT20").textContent = est(20);
+  $("wkrT40").textContent = est(40);
+  $("wkrTAll").textContent = n ? (n > 1 ? "les " + n : "la seule") + (per ? " · " + est(n) : "") : "";
+}
+function step(name) {
+  flow.step = name;
+  document.querySelectorAll("#wkrStart .wkr-step").forEach(x => { x.hidden = x.dataset.step !== name; });
+  const i = WIZARD.indexOf(name), wiz = flow.kind === "wiz";
+  setHidden("wkrSteps", !wiz);
+  [...$("wkrSteps").children].forEach((b, n) => b.classList.toggle("wkr-on", n <= i));
+  const prev = wiz ? (i > 0 ? "← " + ["Mode", "Combien"][i - 1] : "") : name !== "sum" ? "← Résumé" : "";
+  $("wkrPrev").textContent = prev;
+  setHidden("wkrNav", !prev);
+  setHidden("wkrDemo", !(name === "how" || name === "sum"));
+  $("wkrOrderSub").textContent = wiz ? "Puis la séance commence" : "Les items de la séance, dans cet ordre";
+  $("wkrQSum").textContent = flow.again ? "On reprend comme la dernière fois ?" : "C'est parti";
+  if (name !== "sum" || flow.focus) $(name === "sum" ? "wkrGo" : "wkrQ" + name[0].toUpperCase() + name.slice(1)).focus({ preventScroll: true });
+  flow.focus = true;
+}
+// Vue de départ : le résumé s'il y a des réglages enregistrés, sinon les étapes.
+function startView() {
+  const again = !!(load(KEY_OPT, null) || {}).how;
+  flow = { kind: again ? "sum" : "wiz", again, focus: false };
+  syncPicks();
+  step(again ? "sum" : "how");
+}
+function pick(name, v) {
+  $(SEL[name]).value = v;
+  saveOptions();
+  syncPicks();
+  if (flow.kind !== "wiz") return step("sum");
+  const i = WIZARD.indexOf(name);
+  if (i < WIZARD.length - 1) return step(WIZARD[i + 1]);
+  flow = { kind: "sum", again: false, focus: true };   // dernière étape : la séance commence
+  step("sum");
+  $("wkrStart").requestSubmit();
+}
+function back() {
+  if (flow.kind !== "wiz") return step("sum");
+  const i = WIZARD.indexOf(flow.step);
+  if (i > 0) step(WIZARD[i - 1]);
 }
 // Bouton de départ : « Commencer · N » dès que le nombre de reviews est connu.
-const goLabel = () => wkrStatus.available ? "Commencer · " + wkrStatus.available : "Charger mes reviews";
+const goLabel = () => {
+  const n = wkrStatus.available;
+  return n ? "Commencer · " + Math.min(n, +$("wkrGoal").value) : "Charger mes reviews";
+};
 
 function begin(q) {
   S.rounds = 0;
@@ -830,7 +1327,7 @@ async function startReal(e) {
     let before = 0;
     if (pending.length) { await flush(); before = S.sent; }   // d'abord ce qui attend d'une séance précédente
     const q = await loadQueue();
-    if (q.length) { begin(q); if (before) $("wkrLast").textContent = plural(before, "résultat") + " en attente envoyé" + (before > 1 ? "s" : ""); }
+    if (q.length) { begin(q); if (before) lastMsg(plural(before, "résultat") + " en attente envoyé" + (before > 1 ? "s" : "")); }
     else err((before ? plural(before, "résultat") + " en attente envoyé" + (before > 1 ? "s" : "") + ". " : "") + "Aucune review disponible pour l'instant.");
   } catch (x) {
     err(x.message);
@@ -854,6 +1351,7 @@ function renderEntry() {
   setHidden("wkrEntry", !wkrStatus.enabled);
   const n = wkrStatus.available, c = $("wkrHomeCount");
   if (!$("wkrGo").disabled || !wkrStatus.enabled) $("wkrGo").textContent = goLabel();
+  renderGoals();
   if (!wkrStatus.enabled || n == null) c.replaceChildren();
   else if (!n) c.textContent = "Rien à revoir pour l'instant ✓";
   else c.replaceChildren(el("b", "", String(n)), (n > 1 ? " reviews t'attendent" : " review t'attend"));
@@ -861,7 +1359,7 @@ function renderEntry() {
   $("wkrEntryCount").textContent = n == null ? "" : n ? plural(n, "review") + " disponible" + (n > 1 ? "s" : "") : "rien à revoir ✓";
   $("wkrEntryNote").textContent = pending.length || refused.length
     ? "En attente d'envoi : " + pending.length + " · refusés : " + refused.length
-    : "Plusieurs cartes à la fois, sens et lecture sur la même carte.";
+    : "Au clavier, ou en glissant sur téléphone.";
 }
 
 // Disponibilité (clé WaniKani dans les réglages du compte) et nombre de reviews ; envoie ce qui attend.
@@ -896,14 +1394,22 @@ async function countReviews() {
 
 function openWkReviews() {
   showScreen("wkr");
-  if (!S.tiles.length) show("wkrHome");
+  if (!S.on) { startView(); show("wkrHome"); }
   renderSendState();
   refreshWkReviews();
 }
 
 function initWkReviews() {
   loadOptions();
-  buildChips();
+  document.querySelectorAll("#wkrStart [data-for]").forEach(g => g.querySelectorAll("[data-v]").forEach(b => {
+    b.onclick = () => pick(Object.keys(SEL).find(k => SEL[k] === g.dataset.for), b.dataset.v);
+  }));
+  document.querySelectorAll("#wkrStart [data-edit]").forEach(b => { b.onclick = () => { flow.kind = "one"; step(b.dataset.edit); }; });
+  $("wkrPrev").onclick = back;
+  $("wkrRedo").onclick = () => { flow = { kind: "wiz", again: true, focus: true }; step("how"); };
+  ["wkrHow", "wkrSize", "wkrOrder", "wkrGoal", "wkrGap"].forEach(id => $(id).addEventListener("change", () => { saveOptions(); syncPicks(); }));
+  startView();
+  initSwipe();
   $("wkrStart").onsubmit = startReal;
   $("wkrDemo").onclick = startDemo;
   $("wkrBack").onclick = () => { showScreen("home"); renderHome(); refreshWkReviews(); };   // nombre de reviews à jour
@@ -915,12 +1421,13 @@ function initWkReviews() {
   $("wkrPause").onclick = pause;
   $("wkrHome2").onclick = home;
   $("wkrQuit").onclick = home;
-  ["wkrSize", "wkrOrder", "wkrGoal", "wkrGap"].forEach(id => $(id).addEventListener("change", saveOptions));
+  $("wkrSwQuit").onclick = home;
   // Échap : seulement pendant une séance de cet écran.
   document.addEventListener("keydown", e => {
-    if (e.key === "Escape" && !e.isComposing && playing()) { e.preventDefault(); revert(); }
+    if (e.key === "Escape" && !e.isComposing && playing()) { e.preventDefault(); S.sheet ? closeSheet() : revert(); }
   });
   window.addEventListener("online", () => { if (wkrStatus.enabled) flush(); });
+  window.addEventListener("pagehide", swCommit);   // page fermée juste après un dernier « bon » : il est gardé pour l'envoi
   renderSendState();   // la disponibilité est demandée une fois connecté (refreshWkReviews, appelé par sync.js)
 }
 
