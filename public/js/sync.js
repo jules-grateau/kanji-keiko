@@ -79,6 +79,7 @@ async function push(body) {
     syncOk = true;
     renderHome();
     wkSync();   // clé WaniKani peut-être arrivée d'un autre appareil ; sinon, rafraîchit au plus toutes les 10 min
+    refreshWkReviews(true);   // reviews WaniKani : la clé vient peut-être de changer (le serveur l'a maintenant)
     const time = new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
     setSyncMessage("Synchronisé à " + time + ".");
   } catch (e) {
@@ -130,6 +131,7 @@ function showSignedIn(user) {
   renderHome();
   showScreen("home");
   push();
+  refreshWkReviews();   // reviews WaniKani disponibles pour ce compte ? (js/wk-reviews.js)
 }
 
 // Retour à l'écran de connexion : l'application n'est pas utilisable sans compte.

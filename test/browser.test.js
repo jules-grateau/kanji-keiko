@@ -1,0 +1,333 @@
+// La vraie page dans Chrome sans fenêtre, contre server.js et le faux WaniKani :
+// séances complètes, carte ratée qui revient, Échap avant et après le départ, au doigt, erreurs d'envoi,
+// file d'attente qui survit à un rechargement, token absent, démo, téléphone, et l'écriture des kanji.
+// Sans Chrome (ou Edge) installé, ces tests sont sautés (CHROME_PATH pour en indiquer un).
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const path = require("path");
+const os = require("os");
+const { startServer, sessionCookie, setKey, launchChrome, findChrome, sleep } = require("./helpers");
+const { createFakeWanikani, TOKEN, ANSWERS, SUBJECTS } = require("./fake-wanikani");
+const KANJI = SUBJECTS.filter(x => x.object === "kanji").map(x => x.data.characters);
+
+const SHOTS = process.env.SHOTS_DIR || os.tmpdir();   // captures d'écran (ordinateur, téléphone)
+const skip = findChrome() ? false : "Chrome introuvable (CHROME_PATH)";
+
+// État de l'écran : cartes affichées (kanji ou mot de chaque place) et champ qui a le focus.
+const STATE = `(() => {
+  const vis = id => !document.getElementById(id).classList.contains("hide");
+  const slots = [...document.querySelectorAll("#wkrGrid .wkr-slot")];
+  const tiles = slots.map(s => { const t = s.querySelector(".wkr-tile"); return t ? t.querySelector(".wkr-char").textContent : null; });
+  // Seul un champ où l'on peut écrire compte : après la dernière réponse, le focus peut rester sur un champ juste
+  // (lecture seule) le temps que la carte parte.
+  const a = document.activeElement, f = a && a.closest && !a.readOnly && a.closest(".wkr-f");
+  return { done: vis("wkrDone"), playing: vis("wkrPlay"), tiles,
+    focus: f ? { chars: f.closest(".wkr-tile").querySelector(".wkr-char").textContent, k: f.dataset.k,
+      bad: f.classList.contains("wkr-bad"), slot: slots.indexOf(f.closest(".wkr-slot")),
+      two: f.closest(".wkr-tile").querySelectorAll(".wkr-f").length === 2 } : null };
+})()`;
+const STOP = Symbol("stop");
+const text = id => `document.getElementById(${JSON.stringify(id)}).textContent`;
+const field = (chars, k) => `[...document.querySelectorAll("#wkrGrid .wkr-tile")].find(t => t.querySelector(".wkr-char").textContent === ${JSON.stringify(chars)})?.querySelector('.wkr-f[data-k="${k}"]')`;
+
+let fake, srv, page;
+test.before(async () => {
+  if (skip) return;
+  fake = await createFakeWanikani({ perPage: 4 }).start();   // 4 par page : la pagination passe par le serveur
+  page = await launchChrome();
+  await page.send("Network.setCookie", { name: "kk_session", value: sessionCookie(), url: "http://127.0.0.1/" });
+  // js/wanikani.js (radicaux et mnémos) appelle WaniKani directement avec la clé : jamais le vrai pendant les tests.
+  await page.send("Network.setBlockedURLs", { urls: ["*api.wanikani.com*"] });
+});
+test.after(async () => {
+  if (skip) return;
+  await page.close();
+  if (srv) await srv.stop();
+  await fake.stop();
+});
+
+// Répond aux cartes jusqu'à la fin de la séance. `choose(focus)` : réponse à taper (null = la bonne, STOP = arrêter).
+// `onStep(state)` : appelé à chaque tour (vérifications). Entrée après une erreur affichée : on continue.
+async function play(choose = () => null, onStep = () => {}) {
+  for (let n = 0; n < 500; n++) {
+    const st = await page.ev(STATE);
+    if (st.playing) {
+      const on = st.tiles.filter(Boolean);
+      assert.ok(!(on.includes("大") && on.includes("大きい")), "un kanji et un mot qui le contient en même temps : " + on);
+      assert.ok(!(on.includes("口") && on.includes("人口")), "un kanji et un mot qui le contient en même temps : " + on);
+    }
+    await onStep(st);
+    if (st.done) return st;
+    if (!st.focus) { await sleep(80); continue; }
+    if (st.focus.bad) { await page.key("Enter"); await sleep(30); continue; }
+    const answer = (await choose(st.focus)) ?? ANSWERS[st.focus.chars][st.focus.k];
+    if (answer === STOP) return st;
+    await page.type(answer);
+    await page.key("Enter");
+    await sleep(30);
+  }
+  const dom = await page.ev(`[...document.querySelectorAll("#wkrGrid .wkr-slot")].map(s => s.innerText.replace(/\\s+/g, " ")).join(" | ")
+    + " || focus=" + document.activeElement.tagName + " " + (document.activeElement.placeholder || "") + " || " + document.getElementById("wkrCount").textContent`);
+  throw new Error("séance sans fin : " + JSON.stringify(await page.ev(STATE)) + " " + dom);
+}
+
+const pendingCount = () => page.ev(`(JSON.parse(localStorage.getItem("kk-wkr-pending") || "[]")).length`);
+
+// Accueil → écran des reviews → séance avec ces réglages.
+async function startSession({ size = 4, goal = "9999", order = "level", gap = "3", send = true } = {}) {
+  await page.ev(`(() => {
+    if (!document.getElementById("wkrDone").classList.contains("hide")) document.getElementById("wkrHome2").click();
+    if (document.getElementById("wkr").classList.contains("hide")) document.getElementById("wkrOpen").click();
+    const set = (id, v) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event("change")); };
+    set("wkrSize", "${size}"); set("wkrGoal", "${goal}"); set("wkrOrder", "${order}"); set("wkrGap", "${gap}");
+    document.getElementById("wkrSend").checked = ${send};
+    document.getElementById("wkrGo").click();
+  })()`);
+  await page.waitFor(`!document.getElementById("wkrPlay").classList.contains("hide")`, "début de séance", 15000);
+  // Chaque départ de carte pose un tampon (済 finie, ↻ à revoir) : on les note dans l'ordre.
+  await page.ev(`window.__seals = []; new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => {
+    if (n.classList && n.classList.contains("wkr-seal")) window.__seals.push(n.closest(".wkr-tile").querySelector(".wkr-char").textContent);
+  }))).observe(document.getElementById("wkrGrid"), { childList: true, subtree: true })`);
+}
+
+// Chaque scénario a son serveur neuf (limite de 60 requêtes par minute remise à zéro, file d'attente vide :
+// le localStorage dépend du port), la clé WaniKani dans les réglages du compte, et un faux WaniKani remis à zéro.
+async function fresh() {
+  if (srv) await srv.stop();
+  fake.reset();
+  srv = await startServer({ fakeUrl: fake.url });
+  await setKey(srv.url, sessionCookie(), TOKEN);
+  await page.goto(srv.url);
+  await page.waitFor(`!document.getElementById("home").classList.contains("hide")`, "accueil");
+  await page.waitFor(`!document.getElementById("wkrEntry").classList.contains("hide") && ${text("wkrEntryCount")} === "9 reviews disponibles"`, "panneau WaniKani de l'accueil");
+  fake.reset();
+}
+
+test("navigateur", { skip }, async t => {
+
+  await t.test("séance complète envoyée : une review par item, lecture on/kun, faute de frappe", async () => {
+    await fresh();
+    let warned = false;
+    await startSession({ size: 4 });
+    await page.screenshot(path.join(SHOTS, "wkr-ordinateur.png"));
+    const st = await play(async f => {
+      if (f.chars === "山" && f.k === "r" && !warned) { warned = true; return "yama"; }   // lecture kun, WaniKani attend on
+      if (f.chars === "山" && f.k === "r") {
+        const note = await page.ev(`${field("山", "r")}.querySelector(".wkr-note").textContent`);
+        assert.match(note, /Lecture juste, mais WaniKani attend la lecture on/);
+      }
+      if (f.chars === "川" && f.k === "m") return "rivr";   // une faute de frappe : accepté
+      return null;
+    });
+    assert.ok(st.done);
+    await page.waitFor(`${text("wkrDPend")}.startsWith("9 résultats enregistrés")`, "9 enregistrés");
+    assert.equal(await page.ev(text("wkrDTitle")), "9 sur 9 du premier coup");
+    assert.match(await page.ev(text("wkrDText")), /Plus rien à revoir/);
+    assert.equal(fake.reviews.length, 9);
+    assert.equal(new Set(fake.reviews.map(r => r.assignment_id)).size, 9);
+    assert.ok(fake.reviews.every(r => r.incorrect_meaning_answers === 0 && r.incorrect_reading_answers === 0));
+    assert.ok(fake.posts().every(p => p.headers.origin === undefined && p.headers.cookie === undefined));
+    assert.ok(fake.requests.some(r => r.path === "assignments" && r.query.includes("page_after_id")), "pages suivantes demandées");
+    assert.equal(await pendingCount(), 0);
+    assert.deepEqual(page.errors, []);
+  });
+
+  await t.test("erreur : la carte part, revient plus loin avec « déjà bon ✓ », l'erreur compte", async () => {
+    await fresh();
+    // On rate le sens d'un des premiers kanji (s'il était le dernier, il reviendrait aussitôt : rien d'autre à montrer)
+    // en tapant le sens d'un autre kanji : le récap doit montrer la confusion.
+    let target = null, other = null, left = false, back = null;
+    await startSession({ size: 4, gap: "3" });
+    await play(async f => {
+      if (!target && f.k === "m" && KANJI.includes(f.chars) && await page.ev("window.__seals.length") < 2) {
+        target = f.chars;
+        other = KANJI.find(k => k !== target);
+        return ANSWERS[other].m;
+      }
+      return null;
+    }, async st => {
+      if (!target || back) return;
+      const seals = await page.ev("window.__seals");
+      const gone = seals.indexOf(target);
+      if (gone >= 0 && !st.tiles.includes(target)) left = true;
+      if (left && st.tiles.includes(target)) {   // partie (tampon ↻), disparue, puis revenue
+        back = await page.ev(`(() => { const i = ${field(target, "r")}.querySelector("input"); return { ph: i.placeholder, value: i.value, ro: i.readOnly }; })()`);
+        back.passed = seals.length - gone - 1;   // cartes parties entre-temps
+      }
+    });
+    assert.ok(back, "la carte ratée est revenue");
+    assert.deepEqual({ ph: back.ph, value: back.value, ro: back.ro }, { ph: "Lecture : déjà bon ✓", value: "", ro: true });
+    assert.ok(back.passed >= 3, "revenue après 3 autres cartes (" + back.passed + ")");
+    const id = SUBJECTS.find(x => x.data.characters === target).id + 1000;
+    assert.deepEqual(fake.reviews.find(r => r.assignment_id === id), { assignment_id: id, incorrect_meaning_answers: 1, incorrect_reading_answers: 0 });
+    assert.equal(await page.ev(text("wkrDTitle")), "8 sur 9 du premier coup");
+    const typed = ANSWERS[other].m;
+    await page.waitFor(`${text("wkrRecap")}.includes("Confusion probable avec ${other}")`, "confusion détectée");
+    assert.match(await page.ev(text("wkrRecap")), new RegExp("Tu as répondu " + typed));
+    assert.deepEqual(page.errors, []);
+  });
+
+  await t.test("Échap avant et après le départ de la carte, et au doigt ; entraînement : rien n'est envoyé", async () => {
+    await fresh();
+    await startSession({ size: 4, order: "mix", send: false });
+    assert.equal(await page.ev(text("wkrMode")), "Entraînement : rien n'est envoyé");
+    const wrong = "pe";   // ぺ : du kana, mais pas la bonne lecture
+    const tileAt = slot => page.ev(`${STATE}.tiles[${slot}]`);
+    const answerFocused = async txt => { await page.type(txt); await page.key("Enter"); await sleep(40); };
+    // Avance jusqu'au champ « sens » d'une carte à deux champs.
+    const toTwoFieldMeaning = () => play(f => f.two && f.k === "m" ? STOP : null);
+
+    // 1) Échap avant le départ : la carte reste, la lecture est à refaire, aucune erreur comptée.
+    let f = (await toTwoFieldMeaning()).focus;
+    await answerFocused(ANSWERS[f.chars].m);
+    await answerFocused(wrong);          // affichée en rouge
+    await page.key("Enter");             // continuer : la carte part dans 300 ms
+    await page.key("Escape");
+    await sleep(450);
+    assert.equal(await tileAt(f.slot), f.chars);
+    let r = await page.ev(`(() => { const x = ${field(f.chars, "r")}; return { cls: x.className, note: x.querySelector(".wkr-note").textContent,
+      seal: !!x.closest(".wkr-tile").querySelector(".wkr-seal"), focused: document.activeElement === x.querySelector("input") }; })()`);
+    assert.deepEqual(r, { cls: "wkr-f", note: "Annulé, retape", seal: false, focused: true });
+    await answerFocused(ANSWERS[f.chars].r);
+
+    // 2) Échap après le départ : la carte remplacée revient à sa place, la remplaçante retourne dans la file.
+    f = (await toTwoFieldMeaning()).focus;
+    await answerFocused(ANSWERS[f.chars].m);
+    await answerFocused(wrong);
+    await page.key("Enter");
+    await sleep(600);
+    assert.notEqual(await tileAt(f.slot), f.chars, "la carte est partie");
+    await page.key("Escape");
+    await sleep(100);
+    assert.equal(await tileAt(f.slot), f.chars, "la carte est revenue");
+    r = await page.ev(`${field(f.chars, "r")}.className`);
+    assert.equal(r, "wkr-f");
+    await answerFocused(ANSWERS[f.chars].r);
+
+    // 3) Au doigt : toucher la réponse rouge l'annule.
+    f = (await toTwoFieldMeaning()).focus;
+    await answerFocused("nothing like it");
+    assert.equal(await page.ev(`${field(f.chars, "m")}.className`), "wkr-f wkr-bad");
+    await page.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+    await page.tap(`#wkrGrid .wkr-slot:nth-child(${f.slot + 1}) .wkr-f[data-k="m"] input`);
+    await page.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+    await sleep(50);
+    assert.equal(await page.ev(`${field(f.chars, "m")}.className`), "wkr-f");
+    assert.equal(await page.ev(`${field(f.chars, "m")}.querySelector(".wkr-note").textContent`), "Annulé, retape");
+
+    await play();
+    assert.equal(await page.ev(text("wkrDTitle")), "9 sur 9 du premier coup", "les erreurs annulées ne comptent pas, chaque item vu une fois");
+    assert.match(await page.ev(text("wkrDStats")), /Erreurs0/);
+    assert.match(await page.ev(text("wkrDPend")), /Mode entraînement : rien n'a été envoyé/);
+    assert.equal(fake.posts().length, 0);
+    assert.deepEqual(page.errors, []);
+  });
+
+  await t.test("erreurs d'envoi : 403, 422 (refusé / déjà fait), réponse perdue, 429", async () => {
+    await fresh();
+    let dropped = null;
+    const soon = () => String(Math.ceil(Date.now() / 1000) + 1);
+    fake.script.push(
+      { method: "POST", path: "reviews", status: 403, body: { error: "Forbidden", code: 403 } },
+      { method: "POST", path: "reviews", status: 422, body: { error: "Strange reason from WaniKani", code: 422 } },
+      { method: "POST", path: "reviews", status: 422, body: { error: "Unprocessable", code: 422 },
+        run: (f, body) => { f.assignments.get(JSON.parse(body).review.assignment_id).data.available_at = new Date(Date.now() + 864e5).toISOString(); } },
+      { method: "POST", path: "reviews", dropAfter: true, run: (f, body) => { dropped = JSON.parse(body).review.assignment_id; } },
+    );
+    let checked403 = false;
+    await startSession({ size: 4 });
+    await play(undefined, async () => {
+      if (checked403 || !fake.posts().length) return;
+      await page.waitFor(`${text("wkrMode")}.includes("envoi bloqué")`, "envoi bloqué après le 403");
+      assert.match(await page.ev(text("wkrDPend")), /reviews:create/);
+      checked403 = true;
+      // Une fois la réponse perdue passée, trois 429 de suite (le serveur réessaie deux fois puis transmet).
+      fake.script.push(...[0, 1, 2].map(() => ({ method: "POST", path: "reviews", status: 429, body: { error: "Too Many Requests" },
+        headers: () => ({ "RateLimit-Remaining": "0", "RateLimit-Reset": soon() }) })));
+    });
+    // Ce qui attend encore (bloqué par le 429) : « Renvoyer ».
+    for (let i = 0; i < 20 && await pendingCount(); i++) {
+      await page.ev(`(() => { const b = document.getElementById("wkrRetry"); if (!b.classList.contains("hide")) b.click(); })()`);
+      await sleep(1000);
+    }
+    if (await pendingCount()) console.log("DIAG", await page.ev(`localStorage.getItem("kk-wkr-pending")`), await page.ev(text("wkrDPend")),
+      JSON.stringify(fake.posts().map(p => p.body)), JSON.stringify(fake.script));
+    assert.equal(await pendingCount(), 0, "plus rien en attente");
+    const ids = fake.reviews.map(r => r.assignment_id);
+    assert.equal(new Set(ids).size, ids.length, "jamais deux reviews pour un item");
+    assert.equal(ids.length, 7, "9 items − 1 refusé − 1 déjà fait ailleurs");
+    assert.ok(dropped && ids.includes(dropped), "la review dont la réponse s'est perdue est enregistrée");
+    assert.equal(fake.posts().filter(p => JSON.parse(p.body).review.assignment_id === dropped).length, 1, "et pas renvoyée : l'assignment a été relu");
+    assert.ok(fake.requests.some(r => r.method === "GET" && r.path === "assignments/" + dropped));
+    await page.waitFor(`${text("wkrDRefused")}.includes("« Strange reason from WaniKani »")`, "motif exact du refus");
+    const pend = await page.ev(text("wkrDPend"));
+    // Côté appli : 6 envois confirmés ; « déjà faits » : celui fait ailleurs et celui dont la réponse s'est perdue.
+    assert.match(pend, /^6 résultats enregistrés/);
+    assert.equal((pend.match(/prochaine review/g) || []).length, 2, pend);
+    assert.match(await page.ev(text("wkrQueue")), /refusés : 1/);
+    assert.deepEqual(page.errors, []);
+  });
+
+  await t.test("résultat non transmis : gardé, survit au rechargement, envoyé ensuite", async () => {
+    await fresh();
+    await page.ev(`localStorage.removeItem("kk-wkr-refused")`);
+    for (let i = 0; i < 30; i++) fake.script.push({ method: "POST", path: "reviews", status: 401, body: { error: "Unauthorized. Nice try.", code: 401 } });
+    await startSession({ size: 4 });
+    await play(() => fake.posts().length ? STOP : null);
+    await page.waitFor(`${text("wkrMode")}.includes("envoi bloqué")`, "envoi bloqué");
+    assert.equal(await pendingCount(), 1);
+    await page.ev(`document.getElementById("wkrQuit").click()`);
+    assert.match(await page.ev(text("wkrQueue")), /en attente : 1.*WaniKani refuse ta clé/);
+    assert.equal(await page.ev(`document.getElementById("wkrSendNow").classList.contains("hide")`), false);
+
+    fake.script = [];
+    await page.reload();
+    await page.waitFor(`!document.getElementById("home").classList.contains("hide")`, "accueil après rechargement");
+    for (let i = 0; i < 50 && await pendingCount(); i++) await sleep(100);
+    assert.equal(await pendingCount(), 0);
+    assert.equal(fake.reviews.length, 1);
+    assert.deepEqual(page.errors, []);
+  });
+
+  await t.test("pas de clé : message clair, démo, téléphone 375 px, l'écriture des kanji marche", async () => {
+    const off = await startServer({ fakeUrl: fake.url });
+    try {
+      fake.reset();
+      await page.goto(off.url);
+      await page.waitFor(`!document.getElementById("home").classList.contains("hide")`, "accueil");
+      await sleep(300);
+      assert.equal(await page.ev(`document.getElementById("wkrEntry").classList.contains("hide")`), true, "pas de panneau sur l'accueil");
+      await page.ev(`document.getElementById("menuWkr").click()`);
+      await page.waitFor(`!document.getElementById("wkrOff").classList.contains("hide")`, "message « désactivé »");
+      assert.match(await page.ev(text("wkrOff")), /Réglages → WaniKani/);
+      assert.equal(await page.ev(`document.getElementById("wkrGo").disabled`), true);
+
+      await page.send("Emulation.setDeviceMetricsOverride", { width: 375, height: 760, deviceScaleFactor: 2, mobile: true });
+      await page.ev(`document.getElementById("wkrSize").value = "6"; document.getElementById("wkrDemo").click()`);
+      await page.waitFor(`!document.getElementById("wkrPlay").classList.contains("hide")`, "démo");
+      assert.equal(await page.ev(text("wkrMode")), "Démo : rien n'est envoyé");
+      assert.equal(await page.ev(`document.querySelectorAll("#wkrGrid .wkr-tile").length`), 6);
+      await sleep(300);
+      const width = await page.ev(`({ page: document.documentElement.scrollWidth, tile: document.querySelector(".wkr-tile").getBoundingClientRect().width,
+        input: document.querySelector(".wkr-f input").getBoundingClientRect().width })`);
+      assert.ok(width.page <= 375, "rien ne dépasse en largeur : " + width.page);
+      assert.ok(width.tile > 140 && width.input > 110, "cartes utilisables : " + JSON.stringify(width));
+      await page.screenshot(path.join(SHOTS, "wkr-telephone.png"));
+      // Démo : 招 « beckon » tapé pour 沼 → confusion montrée en fin de séance.
+      await page.ev(`document.getElementById("wkrQuit").click()`);
+      await page.send("Emulation.clearDeviceMetricsOverride");
+      assert.equal(fake.requests.length, 0, "la démo n'appelle pas WaniKani");
+
+      // Écriture des kanji : Entrée et Échap y gardent leur rôle.
+      await page.ev(`document.getElementById("wkrBack").click()`);
+      await page.ev(`document.getElementById("learnBtn").click()`);
+      await page.waitFor(`!document.getElementById("session").classList.contains("hide")`, "séance d'écriture");
+      assert.ok(await page.ev(`!!document.getElementById("cv")`));
+      await page.ev(`document.activeElement.blur()`);
+      await page.key("Escape");
+      await page.key("Enter");
+      await page.waitFor(`!document.getElementById("grade").classList.contains("hide") || !document.getElementById("nextrow").classList.contains("hide")`, "Entrée = Vérifier en séance d'écriture");
+      assert.deepEqual(page.errors, []);
+    } finally { await off.stop(); }
+  });
+});

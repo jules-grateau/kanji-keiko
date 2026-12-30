@@ -10,6 +10,7 @@ initSession();
 initTablet();
 initWanikani();
 initApiKey();
+initWkReviews();
 renderHome();
 initSync();
 

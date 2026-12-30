@@ -21,6 +21,7 @@
 <meta name="theme-color" content="#16140f" media="(prefers-color-scheme: dark)">
 <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/wk-reviews.css">
 </head>
 <body>
 <main>
@@ -45,6 +46,7 @@
       <small class="account-sync" id="syncnote"></small>
       <hr>
       <button role="menuitem" id="openSettings">⚙ Réglages</button>
+      <button role="menuitem" id="menuWkr">🐊 Reviews WaniKani</button>
       <button role="menuitem" id="menuSources">📜 Sources et licences</button>
       <button role="menuitem" data-srs-help>❓ Comment marche la révision</button>
       <button role="menuitem" class="hide" id="installApp">📲 Installer l'appli</button>
@@ -93,6 +95,11 @@
     <div class="today-head"><h3>📅 Révisions à venir <button class="help" data-srs-help aria-label="Comment marche la révision ?">?</button></h3></div>
     <div class="upcoming" id="upcoming"></div>
   </div>
+  <!-- Accès aux reviews WaniKani : seulement avec une clé WaniKani dans les Réglages (js/wk-reviews.js) -->
+  <div class="panel hide" id="wkrEntry">
+    <div class="today-head"><h3>🐊 Reviews WaniKani</h3><b id="wkrEntryCount"></b></div>
+    <div class="row"><span class="note" id="wkrEntryNote"></span><button class="ghost" id="wkrOpen">Faire mes reviews</button></div>
+  </div>
   <!-- Accès à l'écran « Tous les kanji » -->
   <div class="panel home-cat">
     <h3>Tous les kanji</h3>
@@ -140,7 +147,9 @@
   <div class="panel" id="wkPanel">
     <h3>WaniKani</h3>
     <p class="note">Avec ta clé, chaque kanji montre ses radicaux et moyens mnémotechniques WaniKani, et en premier les mots que tu as appris sur WaniKani.
-      Crée une clé sur <a href="https://www.wanikani.com/settings/personal_access_tokens" target="_blank" rel="noopener noreferrer">wanikani.com ↗</a> (la lecture seule suffit).</p>
+      Elle sert aussi à l'écran « Reviews WaniKani ».
+      Crée une clé sur <a href="https://www.wanikani.com/settings/personal_access_tokens" target="_blank" rel="noopener noreferrer">wanikani.com ↗</a> :
+      la lecture seule suffit, sauf pour envoyer tes reviews depuis l'appli (coche alors <b>reviews:create</b>).</p>
     <div class="row wk-form" id="wkForm">
       <input type="text" id="wkKey" autocomplete="off" spellcheck="false" placeholder="Clé API WaniKani" aria-label="Clé API WaniKani">
       <button class="ghost" id="wkConnect">Connecter</button>
@@ -275,6 +284,60 @@
   </div>
 </section>
 
+<!-- Reviews WaniKani : plusieurs cartes à la fois, sens et lecture à taper (js/wk-reviews.js, css/wk-reviews.css).
+     Trois parties : départ, séance, fin de séance. Indépendant de la progression d'écriture. -->
+<section id="wkr" class="hide">
+  <div id="wkrHome">
+    <div class="top"><button class="link" id="wkrBack">← Retour</button><span>Reviews WaniKani</span><span></span></div>
+    <div class="panel wkr-box">
+      <p class="note">Plusieurs reviews à la fois. Tu tapes chaque réponse, dans l'ordre que tu veux.</p>
+      <p class="notice error hide" id="wkrOff" role="status"></p>
+      <form id="wkrStart">
+        <div class="wkr-two">
+          <label class="wkr-opt"><span>Items affichés</span>
+            <select id="wkrSize"><option>4</option><option selected>6</option><option>9</option></select></label>
+          <label class="wkr-opt"><span>Items par session</span>
+            <select id="wkrGoal"><option>10</option><option selected>20</option><option>40</option><option value="9999">Tout</option></select></label>
+          <label class="wkr-opt"><span>Choix des items</span>
+            <select id="wkrOrder"><option value="level">Level up d'abord</option><option value="near">Mots au même kanji ensemble</option><option value="mix">Au hasard</option></select></label>
+          <label class="wkr-opt"><span>Une carte ratée revient après</span>
+            <select id="wkrGap"><option value="3">3 cartes</option><option value="6" selected>6 cartes</option><option value="10">10 cartes</option></select></label>
+        </div>
+        <label class="chk wkr-send"><input id="wkrSend" type="checkbox"><span><b>Envoyer les résultats à WaniKani</b><br>
+          <span class="note">Décoché : entraînement, rien ne change sur ton compte. Coché : chaque item terminé compte comme une vraie review, sans retour en arrière.</span></span></label>
+        <div class="row wkr-btns"><button class="primary" id="wkrGo">Charger mes reviews</button><button type="button" class="ghost" id="wkrDemo">Essayer la démo</button></div>
+        <p class="wkr-msg" id="wkrQueue" role="status"></p>
+        <button type="button" class="ghost hide" id="wkrSendNow">Renvoyer maintenant</button>
+        <div class="wkr-msg wkr-refused hide" id="wkrRefused"></div>
+        <p class="wkr-msg wkr-bad hide" id="wkrErr" role="alert"></p>
+      </form>
+    </div>
+  </div>
+
+  <div id="wkrPlay" class="hide">
+    <div class="wkr-head"><span class="wkr-count" id="wkrCount"></span><div class="wkr-bar"><i id="wkrFill"></i></div><span class="wkr-mode" id="wkrMode" role="status"></span><button class="link" id="wkrQuit">Arrêter</button></div>
+    <dl class="wkr-stats" id="wkrLive"></dl>
+    <div class="wkr-grid" id="wkrGrid"></div>
+    <div class="wkr-hint">
+      <span class="wkr-keys"><kbd>Entrée</kbd> valider, ou continuer après une erreur</span>
+      <span class="wkr-keys"><kbd>Échap</kbd> annuler la dernière réponse</span>
+      <span>Au doigt : touche la réponse rouge pour l'annuler</span>
+      <span class="wkr-last" id="wkrLast" role="status"></span>
+    </div>
+  </div>
+
+  <div id="wkrDone" class="panel wkr-box hide">
+    <h2 class="wkr-title" id="wkrDTitle" tabindex="-1"></h2>
+    <p id="wkrDText"></p>
+    <p class="wkr-msg" id="wkrDPend" role="status"></p>
+    <div class="wkr-msg wkr-refused hide" id="wkrDRefused"></div>
+    <dl class="wkr-stats" id="wkrDStats"></dl>
+    <div class="wkr-clock hide" id="wkrClock"></div>
+    <div class="row wkr-btns"><button class="primary" id="wkrNext">Continuer</button><button class="ghost" id="wkrPause">Pause 2 min</button><button class="ghost hide" id="wkrRetry">Renvoyer</button><button class="ghost" id="wkrHome2">Arrêter là</button></div>
+    <div class="wkr-recap" id="wkrRecap"></div>
+  </div>
+</section>
+
 <section id="end" class="hide">
   <div class="panel">
     <h3 id="eTitle">Séance terminée</h3>
@@ -313,6 +376,8 @@
 <script src="js/stroke-order.js"></script>
 <script src="js/wanikani.js"></script>
 <script src="js/apikey.js"></script>
+<script src="js/vendor/wanakana.min.js"></script>
+<script src="js/wk-reviews.js"></script>
 <script src="js/session.js"></script>
 <script src="js/tablet.js"></script>
 <script src="js/main.js"></script>

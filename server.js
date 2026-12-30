@@ -12,6 +12,9 @@
 //   GET    /api/key    → la clé API existe-t-elle ? { key: { created, used } | null }
 //   POST   /api/key    → crée une clé API (remplace l'ancienne) : { secret } en clair, une seule fois
 //   DELETE /api/key    → supprime la clé API
+//   GET  /api/wk/status → reviews WaniKani disponibles ? { enabled, reason }
+//   GET  /api/wk/v2/…   → relais en lecture vers l'API WaniKani (liste blanche, voir src/wanikani.js)
+//   POST /api/wk/v2/reviews → enregistre une review sur WaniKani, avec la clé WaniKani des réglages du compte
 //
 // API pour d'autres programmes, avec la clé API (en-tête « Authorization: Bearer kk_… ») :
 //   GET  /api/v1/progress → progression en lecture seule : srs, intro, days, notes,
@@ -23,6 +26,10 @@ const session = require("./src/session");
 const store = require("./src/store");
 const apikeys = require("./src/apikeys");
 const { send, readJson, serveStatic } = require("./src/http");
+const { createWanikani } = require("./src/wanikani");
+
+// Reviews WaniKani : avec la clé de Réglages → WaniKani, gardée dans les réglages du compte.
+const wanikani = createWanikani({ keyOf: user => (store.getState(user.id).settings || {}).wk || "" });
 
 // Routes qui ne demandent pas d'être connecté. Renvoie true si la requête a été prise en charge.
 function handlePublicApi(req, res, url) {
@@ -73,6 +80,13 @@ function handleKeyApi(req, res, url) {
 // Routes réservées à un utilisateur connecté.
 function handlePrivateApi(req, res, url, user) {
   if (url === "/api/me" && req.method === "GET") return send(res, 200, { email: user.email, name: user.name });
+
+  if (url.startsWith("/api/wk/")) {
+    return wanikani.handle(req, res, user, { send, readJson }).catch(e => {
+      console.error("Relais WaniKani :", e.message);
+      if (!res.headersSent) send(res, 500, { error: "erreur du relais WaniKani" });
+    });
+  }
 
   if (url === "/api/state") {
     if (req.method === "GET") return send(res, 200, store.getState(user.id));
