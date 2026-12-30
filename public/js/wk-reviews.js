@@ -467,9 +467,18 @@ function status() {
 
 const mmss = ms => { const s = Math.round(ms / 1000); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
 const missed = t => t.miss.m + t.miss.r > 0;
+const pct = (ok, n) => n ? Math.round(100 * ok / n) + " %" : "–";
+// Réussite, comme WaniKani : par question (le sens et la lecture comptent chacun) ;
+// une question ratée une fois dans la séance reste fausse, même réussie au retour de la carte.
 function rate() {
+  let ok = 0, n = 0;
+  S.seen.forEach(t => Object.keys(t.f).forEach(k => { if (t.miss[k]) n++; else if (t.good[k]) { ok++; n++; } }));
+  return pct(ok, n);
+}
+// Sans faute : par item, ce qui compte pour le SRS (une seule erreur et l'item ne monte pas).
+function clean() {
   const j = S.seen.filter(t => t.end || missed(t));
-  return j.length ? Math.round(100 * j.filter(t => !missed(t)).length / j.length) + " %" : "–";
+  return pct(j.filter(t => !missed(t)).length, j.length);
 }
 const perMin = () => S.log.length && S.ms > 5000 ? (S.log.length / (S.ms / 60000)).toFixed(1).replace(".", ",") : "–";
 // D'après le rythme en réponses justes, plus régulier que les cartes finies.
@@ -486,7 +495,7 @@ const dur = ms => {
   return m < 1 ? "moins d'une minute" : m < 60 ? "environ " + m + " minute" + (m > 1 ? "s" : "")
     : "environ " + Math.floor(m / 60) + " h" + (m % 60 ? " " + String(m % 60).padStart(2, "0") : "");
 };
-const ICON = { "Réussite": "🎯", "Temps": "⏱", "Items / min": "⚡", "Fin estimée": "🏁", "Erreurs": "✗" };   // décor (CSS ::before), hors du texte lu
+const ICON = { "Réussite": "🎯", "Sans faute": "✓", "Temps": "⏱", "Items / min": "⚡", "Fin estimée": "🏁", "Erreurs": "✗" };   // décor (CSS ::before), hors du texte lu
 function fillStats(id, rows) {
   $(id).replaceChildren(...rows.map(([a, b]) => {
     const d = el("div"), t = el("dt", "", a);
@@ -495,7 +504,7 @@ function fillStats(id, rows) {
     return d;
   }));
 }
-function stats() { fillStats("wkrLive", [["Réussite", rate()], ["Temps", mmss(S.ms)], ["Items / min", perMin()], ["Fin estimée", eta()]]); }
+function stats() { fillStats("wkrLive", [["Réussite", rate()], ["Sans faute", clean()], ["Temps", mmss(S.ms)], ["Items / min", perMin()], ["Fin estimée", eta()]]); }
 // Chronomètre : il s'arrête quand l'onglet est caché.
 function clock() {
   clearInterval(clockTimer);
@@ -714,7 +723,7 @@ function end() {
   $("wkrRing").style.setProperty("--wkr-p", n ? 100 * (n - miss.length) / n : 0);
   $("wkrDText").textContent = (left ? "Il reste " + plural(left, "item") + ". À ce rythme, tu auras tout fini dans " + dur(left * S.ms / n) + ". " : "Plus rien à revoir pour l'instant. ")
     + (left && S.rounds % 2 === 0 ? "Deux sessions d'affilée : lève-toi deux minutes avant la suite." : "");
-  fillStats("wkrDStats", [["Réussite", rate()], ["Temps", mmss(S.ms)], ["Items / min", perMin()], ["Erreurs", String(miss.reduce((a, t) => a + t.wrong.length, 0))]]);
+  fillStats("wkrDStats", [["Réussite", rate()], ["Sans faute", clean()], ["Temps", mmss(S.ms)], ["Items / min", perMin()], ["Erreurs", String(miss.reduce((a, t) => a + t.wrong.length, 0))]]);
   recap(miss, S.demo);
   if (miss.length && !S.demo) {
     const log = S.log, w = el("p", "note", "Recherche des kanji proches…");
