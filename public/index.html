@@ -385,7 +385,7 @@
 
   <!-- Leçons : la fiche complète de chaque item, l'un après l'autre ; ensuite le quiz, dans le mode choisi. -->
   <div id="wkrLz" class="hide">
-    <div class="wkr-lz-top"><b id="wkrLzN"></b><div class="wkr-lz-dots" id="wkrLzDots"></div><button class="link" id="wkrLzQuit">Arrêter</button></div>
+    <div class="wkr-lz-top"><b id="wkrLzN"></b><div class="wkr-lz-dots" id="wkrLzDots"></div><button type="button" class="wkr-mute" aria-pressed="false">🔊 Son</button><button class="link" id="wkrLzQuit">Arrêter</button></div>
     <article class="wkr-lz-card" id="wkrLzCard" tabindex="-1" aria-live="polite"></article>
     <div class="wkr-lz-nav"><button type="button" class="ghost" id="wkrLzPrev">← Précédent</button><button type="button" class="primary" id="wkrLzNext">Suivant →</button></div>
     <p class="wkr-lz-help" id="wkrLzHelp"></p>
@@ -402,7 +402,7 @@
 
   <!-- Mode « En glissant » : une question (sens ou lecture) par carte. -->
   <div id="wkrSw" class="hide">
-    <div class="wkr-sw-top"><span class="wkr-count" id="wkrSwCount"></span><div class="wkr-bar"><i id="wkrSwFill"></i></div><button class="link" id="wkrSwQuit">Arrêter</button></div>
+    <div class="wkr-sw-top"><span class="wkr-count" id="wkrSwCount"></span><div class="wkr-bar"><i id="wkrSwFill"></i></div><button type="button" class="wkr-mute" aria-pressed="false">🔊 Son</button><button class="link" id="wkrSwQuit">Arrêter</button></div>
     <p class="notice error hide wkr-play-err" id="wkrSwErr" role="alert"></p>
     <dl class="wkr-stats wkr-sw-live" id="wkrSwLive"></dl>
     <div class="wkr-sw-stack" id="wkrSwStack"></div>
@@ -416,7 +416,7 @@
   </div>
 
   <div id="wkrPlay" class="hide">
-    <div class="wkr-head"><span class="wkr-count" id="wkrCount"></span><div class="wkr-bar"><i id="wkrFill"></i></div><span class="wkr-mode" id="wkrMode" role="status"></span><button class="link" id="wkrQuit">Arrêter</button></div>
+    <div class="wkr-head"><span class="wkr-count" id="wkrCount"></span><div class="wkr-bar"><i id="wkrFill"></i></div><span class="wkr-mode" id="wkrMode" role="status"></span><button type="button" class="wkr-mute" aria-pressed="false">🔊 Son</button><button class="link" id="wkrQuit">Arrêter</button></div>
     <p class="notice error hide wkr-play-err" id="wkrPlayErr" role="alert"></p>
     <dl class="wkr-stats" id="wkrLive"></dl>
     <div class="wkr-recent hide" id="wkrRecent"><span>Dernières cartes</span><div class="wkr-recent-list" id="wkrRecentList"></div></div>
