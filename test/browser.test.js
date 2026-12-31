@@ -7,7 +7,7 @@ const assert = require("node:assert/strict");
 const path = require("path");
 const os = require("os");
 const { startServer, sessionCookie, setKey, launchChrome, findChrome, sleep } = require("./helpers");
-const { createFakeWanikani, TOKEN, TOKEN_READ_ONLY, TOKEN_NO_START, ANSWERS, SUBJECTS, LESSONS, LESSON_ANSWERS } = require("./fake-wanikani");
+const { AUDIO, createFakeWanikani, TOKEN, TOKEN_READ_ONLY, TOKEN_NO_START, ANSWERS, SUBJECTS, LESSONS, LESSON_ANSWERS } = require("./fake-wanikani");
 const KANJI = SUBJECTS.filter(x => x.object === "kanji").map(x => x.data.characters);
 
 const SHOTS = process.env.SHOTS_DIR || os.tmpdir();   // captures d'écran (ordinateur, téléphone)
@@ -535,6 +535,41 @@ test("navigateur", { skip }, async t => {
     assert.equal(await page.ev(`document.getElementById("wkrLz").classList.contains("hide")`), true, "pas de leçon");
     assert.equal(fake.starts.length, 0);
     assert.ok(fake.probes().some(r => r.method === "PUT"), "permission vérifiée");
+    assert.deepEqual(page.errors, []);
+  });
+
+  await t.test("son : la prononciation des mots part toute seule, 🔊 pour réécouter, « Muet » retenu", async () => {
+    await fresh();
+    // Faux lecteur : on note ce qui est joué (le vrai irait chercher les fichiers chez WaniKani).
+    await page.ev(`window.__played = []; window.Audio = function (u) { return { play() { window.__played.push(u); return Promise.resolve(); }, pause() {} }; }`);
+    const played = () => page.ev(`window.__played.map(u => u.replace(${JSON.stringify(AUDIO)}, ""))`);
+    await startSession({ size: 4, order: "near" });
+    await play();
+    let p = await played();
+    assert.equal(p.length, 2, "une fois par mot, à la lecture : " + p);
+    assert.deepEqual(p.map(x => x.split("-")[0]).sort(), ["201", "202"]);
+    assert.ok(p.every(x => x.endsWith(".mp3")), "mp3 d'abord");
+    assert.notEqual(p[0].split("-")[1], p[1].split("-")[1], "voix en alternance");
+
+    // Leçon d'un mot : le son part à l'arrivée sur sa fiche ; « Muet » coupe, 🔊 marche quand même.
+    await startSession({ what: "les", lsize: "5" });
+    assert.equal(await page.ev(`document.querySelector("#wkrLz .wkr-mute").hidden`), false);
+    for (let i = 0; i < 3; i++) await page.key("ArrowRight");
+    await page.waitFor(`document.getElementById("wkrLzCard").dataset.chars === "木曜日"`, "leçon du mot");
+    p = await played();
+    assert.match(p[p.length - 1], /^203-/);
+    assert.ok(await page.ev(`!!document.querySelector("#wkrLzCard .wkr-sheet-big .wkr-snd")`), "🔊 aussi dans la section Lecture");
+    await page.ev(`document.querySelector("#wkrLz .wkr-mute").click()`);
+    assert.equal(await page.ev(`document.querySelector("#wkrLz .wkr-mute").getAttribute("aria-pressed")`), "true");
+    assert.equal(await page.ev(`localStorage.getItem("kk-wkr-sound")`), "false");
+    await page.key("ArrowLeft");
+    await page.key("ArrowRight");
+    assert.equal((await played()).length, p.length, "muet : rien ne part tout seul");
+    await page.ev(`document.querySelector("#wkrLzCard .wkr-lz-r .wkr-snd").click()`);
+    assert.equal((await played()).length, p.length + 1, "🔊 joue même en muet");
+    await page.ev(`document.querySelector("#wkrLz .wkr-mute").click()`);   // remis pour la suite
+    await page.ev(`document.getElementById("wkrLzQuit").click()`);
+    assert.equal(fake.starts.length, 0);
     assert.deepEqual(page.errors, []);
   });
 

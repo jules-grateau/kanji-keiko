@@ -52,6 +52,10 @@ exemples) ; en glissant, ce qui touche une question pas encore passée y reste c
 (reviews ou leçons, mode, combien, ordre), puis un résumé « comme la dernière fois ».
 Chaque item terminé est envoyé à WaniKani comme une vraie review ; la démo (sans WaniKani) n'envoie rien.
 
+**Son** : la prononciation des mots (fichiers audio de WaniKani, voix d'homme et de femme en alternance) part toute seule
+quand la lecture d'un mot est jugée, quand sa carte lecture est retournée et à l'arrivée sur la fiche d'un mot en leçon ;
+🔊 pour réécouter, « Son » / « Muet » en séance (retenu sur l'appareil). Les fichiers sont lus directement chez WaniKani, sans clé.
+
 **Leçons** : chaque item nouveau est présenté par sa fiche complète, l'un après l'autre (boutons, ← →, ou glisser), dans
 l'ordre de WaniKani ; puis un quiz sur ces items, dans le mode choisi. Une erreur fait revenir la carte et ne compte pour
 rien. Chaque item réussi est commencé sur WaniKani (il passe en Apprentice 1) : ça ne s'annule pas.

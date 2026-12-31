@@ -367,6 +367,28 @@ body.wkr-wide main { max-width: 1060px; }
   #wkr .wkr-sheet-cols > div:empty { display: none; }
 }
 
+/* Son : 🔊 pour réécouter (il s'allume pendant le son), « Son » / « Muet » en séance */
+#wkr .wkr-snd { display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; margin-left: 10px; border-radius: 50%;
+  border: 1.5px solid currentColor; background: transparent; color: inherit; font: 16px/1 system-ui, sans-serif; vertical-align: middle; cursor: pointer;
+  transition: box-shadow .15s; }
+#wkr .wkr-snd.wkr-snd-sm { width: 30px; height: 30px; font-size: 14px; margin-left: 8px; }
+#wkr .wkr-snd.wkr-snd-lg { width: 42px; height: 42px; font-size: 19px; margin-left: 14px; }
+#wkr .wkr-snd.wkr-snd-on { box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 24%, transparent); }
+#wkr .wkr-snd:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+#wkr .wkr-listen { display: inline-flex; align-items: center; margin-right: 10px; color: var(--muted); font-size: 13.5px; }
+#wkr .wkr-mute { flex: none; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--card); color: var(--ink);
+  border-radius: 999px; padding: 4px 11px; font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
+#wkr .wkr-mute b { font-weight: 400; }
+#wkr .wkr-mute[aria-pressed="true"] { color: var(--muted); }
+#wkr .wkr-mute[hidden] { display: none; }
+@media (max-width: 560px) {
+  #wkr .wkr-mute { padding: 4px 8px; }
+  #wkr .wkr-lz-top .wkr-mute b, #wkr .wkr-head .wkr-mute b { display: none; }
+}
+/* Un mot de plusieurs caractères tient sur une ligne dans l'en-tête de la fiche */
+#wkr .wkr-sheet-c { white-space: nowrap; }
+#wkr .wkr-sheet-hd .wkr-sheet-c.wkr-long { font-size: 2.1rem; }
+
 /* Leçons : une fiche complète par item, puis le quiz */
 #wkr .wkr-pick .wkr-pick-n { margin-left: auto; font: 700 34px/1 "Shippori Mincho", serif; color: var(--red); }
 #wkr .wkr-pick > span:nth-child(2) { flex: 1; }
@@ -378,7 +400,7 @@ body.wkr-wide main { max-width: 1060px; }
 #wkr .wkr-lz-dots button.wkr-radical { --wkr-c: var(--wkr-rad); }
 #wkr .wkr-lz-dots button.wkr-kanji { --wkr-c: var(--wkr-kan); }
 #wkr .wkr-lz-dots button { max-width: 64px; }
-#wkr .wkr-lz-dots button.wkr-long { flex-grow: 1.7; max-width: 110px; font-size: 13px; }
+#wkr .wkr-lz-dots button.wkr-long { flex: 0 0 auto; max-width: none; padding: 0 7px; font-size: 13px; }
 #wkr .wkr-lz-dots button.wkr-seen { background: var(--card); }
 #wkr .wkr-lz-dots button[aria-current="true"] { border-color: var(--wkr-c); box-shadow: 0 0 0 1px var(--wkr-c); background: var(--card); }
 #wkr .wkr-lz-dots img { height: 1em; vertical-align: -2px; }

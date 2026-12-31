@@ -27,6 +27,10 @@
 // WaniKani réponde. Un envoi resté sans réponse a pu aboutir : on relit l'assignment avant de renvoyer.
 // Sur un 422, on relit aussi l'assignment : plus disponible = déjà fait ; sinon on montre le motif de WaniKani.
 //
+// Son : la prononciation des mots (pronunciation_audios de WaniKani, fichiers publics lus directement par le
+// navigateur, sans clé). Elle part toute seule quand la lecture d'un mot est jugée (clavier), quand sa carte lecture
+// est retournée (glisser) et à l'arrivée sur la fiche d'un mot (leçon) ; 🔊 pour réécouter ; « Son » / « Muet » pour couper.
+//
 // Ces reviews ne touchent pas à la progression d'écriture (progress, settings…) et ne sont pas synchronisées.
 
 (() => {
@@ -36,6 +40,7 @@ const API = "api/wk/v2/";
 const KEY_PENDING = "kk-wkr-pending";   // reviews pas encore enregistrées sur WaniKani
 const KEY_REFUSED = "kk-wkr-refused";   // reviews refusées par WaniKani, avec le motif
 const KEY_OPT = "kk-wkr-options";       // réglages de l'écran, sur cet appareil
+const KEY_SOUND = "kk-wkr-sound";       // son coupé ou non, sur cet appareil
 const SEND_RETRY_MS = 30000;            // nouvel essai d'envoi tant que WaniKani ou le réseau ne répond pas
 
 const KIND = { radical: "Radical", kanji: "Kanji", vocabulary: "Vocabulaire", kana_vocabulary: "Vocabulaire kana" };
@@ -153,7 +158,25 @@ function conv(s) {
     parts: d.component_subject_ids || [], sim: d.visually_similar_subject_ids || [], am: d.amalgamation_subject_ids || [],
     mm: d.meaning_mnemonic, rm: d.reading_mnemonic, mh: d.meaning_hint || "", rh: d.reading_hint || "",
     ctx: d.context_sentences || [], pos: d.parts_of_speech || [], syn: [], mn: "", rn: "", lp: d.lesson_position || 0,
+    au: voices(d.pronunciation_audios, d.readings),
   };
+}
+
+// Prononciations d'un mot : une par voix (homme, femme…), pour la lecture principale, dans un format que le
+// navigateur sait lire (mp3 d'abord).
+function voices(list, readings) {
+  if (!list || !list.length) return [];
+  const main = ((readings || []).find(r => r.primary) || {}).reading;
+  const mine = list.filter(a => a.metadata && a.metadata.pronunciation === main);
+  const probe = document.createElement("audio"), ok = t => !!probe.canPlayType(t);
+  const by = new Map();
+  for (const a of mine.length ? mine : list) {
+    const v = a.metadata ? a.metadata.voice_actor_id : 0, had = by.get(v);
+    const rank = t => ["audio/mpeg", "audio/ogg", "audio/webm"].indexOf(t);
+    if (!ok(a.content_type) || rank(a.content_type) < 0) continue;
+    if (!had || rank(a.content_type) < rank(had.content_type)) by.set(v, a);
+  }
+  return [...by.values()].map(a => ({ url: a.url, type: a.content_type, g: a.metadata && a.metadata.gender }));
 }
 
 function demo() {
@@ -259,6 +282,7 @@ function newRound() {
   setHidden("wkrRecent", true);
   lastMsg("");
   S.sent = 0; S.old = []; S.startedAt = Date.now();
+  renderSound();
   renderSendState();
   if (S.swipe) {
     swReset();
@@ -388,6 +412,7 @@ function reveal(o) {
     set(o, "ok");
     const x = o.k === "r" && it.type === "kanji" && it.readings.find(x => x.ok && hira(x.r) === j.v);
     o.note.textContent = j.msg ? j.msg + " : " + it.meanings[0] : x && x.t ? "Lecture " + yomi(x.t) : "";
+    if (o.k === "r") listen(o.note, it);
     return;
   }
   o.t.miss[o.k]++;
@@ -398,6 +423,7 @@ function reveal(o) {
   const good = o.k === "m" ? it.meanings.join(", ") : it.readings.filter(x => x.ok).map(x => x.r).join("、");
   o.note.append(el("b", "", good));
   if (o.k === "r" && it.type === "kanji") o.note.append(" " + yomi((it.readings.find(x => x.ok) || {}).t));
+  if (o.k === "r") listen(o.note, it, true);
   const mn = o.k === "m" ? it.mm : it.rm;
   if (mn) {
     const d = el("details");
@@ -683,6 +709,8 @@ function swAnswer({ t, k }) {
     const ok = it.readings.filter(r => r.ok), other = it.readings.filter(r => !r.ok);
     const b = el("b", "", ok.map(r => r.r).join("、"));
     b.lang = "ja";
+    const s = soundBtn(it, "wkr-snd-lg");
+    if (s) b.append(s);
     a.append(el("small", "", it.type === "kanji" && ok[0] && ok[0].t ? "Lecture attendue · " + yomi(ok[0].t) : "Lecture"), b);
     if (other.length) {
       const o = el("span", "", other.map(r => (r.t ? yomi(r.t).split(" ")[0] + " : " : "") + r.r).join(" · "));
@@ -699,7 +727,7 @@ function swGestures(c, q) {
   let p = null;
   const reset = () => { c.style.transition = ""; c.style.transform = ""; c.style.removeProperty("--wkr-sw-ok"); c.style.removeProperty("--wkr-sw-ko"); };
   c.addEventListener("pointerdown", e => {
-    if (S.busy || e.button > 0) return;
+    if (S.busy || e.button > 0 || e.target.closest(".wkr-snd")) return;   // 🔊 : un bouton, pas un geste
     p = { x: e.clientX, y: e.clientY, id: e.pointerId };
     try { c.setPointerCapture(e.pointerId); } catch (x) {}
     c.style.transition = "none";
@@ -730,6 +758,7 @@ function swFlip() {
   S.q.shown = true;
   swRender();
   const c = $("wkrSwStack").lastElementChild;
+  if (S.q.k === "r") autoSay(S.q.t.it, c.querySelector(".wkr-snd"));
   c.classList.add("wkr-sw-flip");
   c.focus({ preventScroll: true });
 }
@@ -876,7 +905,7 @@ function sheetParts(t, k, all) {
   const noStory = () => note(S.demo ? "La démo n'en a pas : avec ta clé, ce sont ceux de WaniKani qui s'affichent ici."
     : "WaniKani n'en donne pas pour cet item.");
 
-  const hd = el("div", "wkr-sheet-hd"), ch = el("div", "wkr-sheet-c wkr-" + it.type, it.chars || ""), tt = el("div"), h = el("b", "", M ? it.meanings[0] : read(it));
+  const hd = el("div", "wkr-sheet-hd"), ch = el("div", "wkr-sheet-c wkr-" + it.type + ((it.chars || "").length > 2 ? " wkr-long" : ""), it.chars || ""), tt = el("div"), h = el("b", "", M ? it.meanings[0] : read(it));
   ch.lang = "ja";
   if (!it.chars && it.img) { const im = el("img"); im.src = it.img; im.alt = "radical"; ch.append(im); }
   h.id = "wkrSheetT";
@@ -915,7 +944,8 @@ function sheetParts(t, k, all) {
       }
       colR.push(sec("Lectures", d));
     } else {
-      const b = el("p", "wkr-sheet-big", read(it));
+      const b = el("p", "wkr-sheet-big", read(it)), s = soundBtn(it);
+      if (s) b.append(s);
       b.lang = "ja";
       colR.push(sec("Lecture", b));
     }
@@ -978,11 +1008,12 @@ function lzBegin(list) {
   S.on = true;
   const items = S.lzAll.splice(0, +$("wkrLsize").value);
   S.lz = { items, i: 0, max: 0 };
+  renderSound();
   show("wkrLz");
   lzRender(0);
   $("wkrLzCard").focus({ preventScroll: true });
   // Radicaux d'un kanji, mots qui l'utilisent : chargés ensuite, la fiche se complète.
-  need(items.flatMap(i => i.parts.concat(i.am.slice(0, 12)))).then(() => { if (S.lz && S.lz.items === items) lzRender(0); }).catch(() => {});
+  need(items.flatMap(i => i.parts.concat(i.am.slice(0, 12)))).then(() => { if (S.lz && S.lz.items === items) lzRender(0, true); }).catch(() => {});
 }
 
 const glyph = (box, it) => {
@@ -993,7 +1024,8 @@ const glyph = (box, it) => {
   return box;
 };
 
-function lzRender(dir = 0) {
+// `quiet` : la même fiche, complétée (pas de son à nouveau).
+function lzRender(dir = 0, quiet) {
   const { items, i } = S.lz, it = items[i], n = (it.chars || "").length;
   S.lz.max = Math.max(S.lz.max, i);
   $("wkrLzN").textContent = "Leçon " + (i + 1) + " / " + items.length;
@@ -1009,7 +1041,12 @@ function lzRender(dir = 0) {
   const ch = glyph(el("div", "wkr-lz-c" + (n > 5 ? " wkr-xlong" : n > 2 ? " wkr-long" : "")), it);
   const r = qs(it).includes("r") && it.readings.find(x => x.ok);
   hero.append(el("span", "wkr-kind", KIND[it.type]), el("span", "wkr-lz-lv", "Niveau " + it.level + " · nouveau"), ch, el("b", "wkr-lz-m", it.meanings[0]));
-  if (r) { const x = el("span", "wkr-lz-r", r.r + (it.type === "kanji" && YOMI[r.t] ? " · " + YOMI[r.t] : "")); x.lang = "ja"; hero.append(x); }
+  if (r) {
+    const x = el("span", "wkr-lz-r", r.r + (it.type === "kanji" && YOMI[r.t] ? " · " + YOMI[r.t] : "")), s = soundBtn(it, "wkr-snd-sm");
+    x.lang = "ja";
+    if (s) { x.append(s); if (!quiet) autoSay(it, s); }
+    hero.append(x);
+  }
   // Toute la fiche, comme après les deux questions passées.
   const { body } = sheetParts({ it, good: {}, miss: { m: 0, r: 0 }, wrong: [], f: {} }, null, true);
   body.classList.add("wkr-lz-body");
@@ -1078,6 +1115,63 @@ function initLessons() {
     const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
     if (d) { e.preventDefault(); lzGo(d); }
   });
+}
+
+// ---------- Son : la prononciation des mots ----------
+
+let soundOn = load(KEY_SOUND, true) !== false, voiceTurn = 0, nowPlaying = null;
+
+// Joue la prononciation d'un mot ; `btn` (🔊) s'allume le temps du son. Une voix par mot, en alternance ;
+// réécouter garde la même voix.
+function say(it, btn) {
+  if (!it.au || !it.au.length) return;
+  hush();
+  if (it.vi == null) it.vi = voiceTurn++ % it.au.length;
+  const a = new Audio(it.au[it.vi].url), done = () => { if (btn) btn.classList.remove("wkr-snd-on"); if (nowPlaying && nowPlaying.a === a) nowPlaying = null; };
+  nowPlaying = { a, done };
+  if (btn) btn.classList.add("wkr-snd-on");
+  a.onended = a.onerror = done;
+  const p = a.play();
+  if (p && p.catch) p.catch(done);   // pas de réseau, ou le navigateur refuse : la séance continue sans son
+}
+const autoSay = (it, btn) => { if (soundOn && !S.demo) say(it, btn); };
+function hush() {
+  if (!nowPlaying) return;
+  try { nowPlaying.a.pause(); } catch (e) {}
+  nowPlaying.done();
+}
+// Bouton 🔊 d'un mot (rien si le mot n'a pas d'audio).
+function soundBtn(it, cls = "") {
+  if (!it.au || !it.au.length) return null;
+  const b = el("button", "wkr-snd " + cls, "🔊");
+  b.type = "button";
+  b.setAttribute("aria-label", "Écouter la prononciation de " + (it.chars || read(it)));
+  b.onclick = e => { e.stopPropagation(); say(it, b); };
+  return b;
+}
+// Au clavier : « Écouter 🔊 » sous la lecture jugée, et le son part.
+function listen(note, it, after) {
+  const b = soundBtn(it, "wkr-snd-sm");
+  if (!b) return;
+  const w = el("span", "wkr-listen", "Écouter");
+  w.append(b);
+  if (after) note.append(w); else note.prepend(w);
+  autoSay(it, b);
+}
+// « Son » / « Muet », en séance (les trois écrans).
+function renderSound() {
+  document.querySelectorAll("#wkr .wkr-mute").forEach(b => {
+    b.setAttribute("aria-pressed", String(!soundOn));
+    b.replaceChildren(el("span", "", soundOn ? "🔊" : "🔇"), el("b", "", soundOn ? "Son" : "Muet"));
+    b.setAttribute("aria-label", soundOn ? "Son activé : couper" : "Son coupé : remettre");
+    b.hidden = S.demo;   // la démo n'a pas de son
+  });
+}
+function toggleSound() {
+  soundOn = !soundOn;
+  save(KEY_SOUND, soundOn);
+  if (!soundOn) hush();
+  renderSound();
 }
 
 // ---------- Récap : à quoi ressemble ce que tu as raté ----------
@@ -1366,6 +1460,7 @@ function home() {
   clearInterval(pauseTimer);
   clearInterval(clockTimer);
   clearTimeout(S.endTimer);
+  hush();
   S.on = false;
   S.lesson = false;
   S.lz = null;
@@ -1617,6 +1712,8 @@ function initWkReviews() {
   $("wkrQuit").onclick = home;
   $("wkrSwQuit").onclick = home;
   initLessons();
+  document.querySelectorAll("#wkr .wkr-mute").forEach(b => { b.onclick = toggleSound; });
+  renderSound();
   // Échap : seulement pendant une séance de cet écran.
   document.addEventListener("keydown", e => {
     if (e.key === "Escape" && !e.isComposing && playing()) { e.preventDefault(); S.sheet ? closeSheet() : revert(); }

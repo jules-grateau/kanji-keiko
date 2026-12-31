@@ -30,10 +30,16 @@ const kanji = (id, c, m, readings, extra = {}) => ({
     meaning_mnemonic: "Mnémo <kanji>sens</kanji> de " + c, reading_mnemonic: "Mnémo <reading>lecture</reading> de " + c,
   },
 });
+// Prononciation : deux voix (femme, homme), chacune en mp3 et en ogg, comme sur WaniKani.
+const AUDIO = "https://files.wanikani.com/test/";
+const audios = (id, reading) => [[1, "female"], [2, "male"]].flatMap(([actor, gender]) => [["audio/mpeg", "mp3"], ["audio/ogg", "ogg"]].map(([type, ext]) => ({
+  url: AUDIO + id + "-" + gender + "." + ext, content_type: type,
+  metadata: { gender, voice_actor_id: actor, pronunciation: reading, source_id: id * 10 + actor, voice_actor_name: "Test", voice_description: "Test" },
+})));
 const vocab = (id, c, m, reading, parts, level = 3) => ({
   id, object: "vocabulary", data: {
     characters: c, level, meanings: m.map((meaning, i) => ({ meaning, primary: i === 0, accepted_answer: true })),
-    auxiliary_meanings: [], readings: [{ reading, primary: true, accepted_answer: true }],
+    auxiliary_meanings: [], readings: [{ reading, primary: true, accepted_answer: true }], pronunciation_audios: audios(id, reading),
     component_subject_ids: parts, meaning_mnemonic: "Mnémo du mot " + c, reading_mnemonic: "Lecture du mot " + c,
   },
 });
@@ -210,4 +216,4 @@ function createFakeWanikani(options = {}) {
   return fake;
 }
 
-module.exports = { createFakeWanikani, TOKEN, TOKEN_READ_ONLY, TOKEN_NO_START, BASE, ANSWERS, SUBJECTS, LESSONS, LESSON_ANSWERS };
+module.exports = { AUDIO, createFakeWanikani, TOKEN, TOKEN_READ_ONLY, TOKEN_NO_START, BASE, ANSWERS, SUBJECTS, LESSONS, LESSON_ANSWERS };
