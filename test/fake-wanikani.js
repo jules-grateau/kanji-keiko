@@ -56,7 +56,7 @@ const SUBJECTS = [
   kanji(102, "山", ["Mountain"], [["さん", "onyomi", true], ["やま", "kunyomi", false]]),
   kanji(103, "川", ["River"], [["かわ", "kunyomi", true], ["せん", "onyomi", false]]),
   kanji(104, "口", ["Mouth"], [["こう", "onyomi", true]], { am: [202] }),
-  kanji(105, "日", ["Sun", "Day"], [["にち", "onyomi", true]]),
+  kanji(105, "日", ["Sun", "Day"], [["にち", "onyomi", true]], { sim: [104] }),
   kanji(106, "月", ["Moon", "Month"], [["げつ", "onyomi", true]]),
   vocab(201, "大きい", ["Big", "Large"], "おおきい", [101]),
   vocab(202, "人口", ["Population"], "じんこう", [104]),

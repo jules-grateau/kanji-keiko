@@ -91,6 +91,8 @@ function initHome() {
     if (!confirm("Effacer toute ta progression (sur le serveur aussi) ?")) return;
     progress = {};
     introDays = {};
+    confusions = {};
+    saveConfusions();
     saveProgress();
     saveIntro();
     renderHome();

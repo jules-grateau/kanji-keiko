@@ -6,8 +6,8 @@ let session = null;
 // Écart avant qu'un kanji raté revienne : REDO_GAP puis RELEARN_GAP cartes (constantes dans srs.js).
 
 function showScreen(id) {
-  ["login", "home", "settings", "srsInfo", "sources", "catalog", "kana", "session", "end", "wkr"].forEach(x => $(x).classList.toggle("hide", x !== id));
-  document.body.classList.toggle("focus", ["session", "kana", "catalog", "settings", "srsInfo", "sources", "wkr"].includes(id));   // on masque le titre pour gagner de la place
+  ["login", "home", "settings", "srsInfo", "sources", "catalog", "kana", "similarScreen", "session", "end", "wkr"].forEach(x => $(x).classList.toggle("hide", x !== id));
+  document.body.classList.toggle("focus", ["session", "kana", "similarScreen", "catalog", "settings", "srsInfo", "sources", "wkr"].includes(id));   // on masque le titre pour gagner de la place
   document.body.classList.toggle("wkr-wide", id === "wkr");   // reviews WaniKani : grille de cartes, sur toute la largeur
   document.body.classList.toggle("on-home", id === "home");    // bouton ⚙ Réglages dans l'en-tête
   document.body.classList.toggle("catalog", id === "catalog");   // écran à hauteur fixe (voir style.css)
@@ -161,6 +161,7 @@ function judgeWarmup(ok) {
   v.className = "verdict " + (ok ? "ok" : "ko");
   v.textContent = ok ? "Juste ✓ — encore une fois de tête dans quelques cartes"
     : "Raté ✗ — regarde bien la réponse, il revient dans quelques cartes";
+  if (!ok) offerConfusion(char);
   setHidden("nextrow", false);
   $("nextLabel").textContent = "Suivant →";
   $("back").disabled = false;
@@ -268,6 +269,7 @@ function judge(ok) {
   v.textContent = !ok ? `Raté ✗ — il revient dans ${REDO_GAP} cartes`
     : days === null ? "Juste ✓ — encore une fois plus loin dans la séance"
     : "Juste ✓ — prochain passage dans " + (days > 1 ? days + " jours" : "1 jour");
+  if (!ok) offerConfusion(char);   // js/similar.js
   $("explain").open = !ok;   // en cas d'erreur, on déplie directement l'explication
   setHidden("nextrow", false);
   $("nextLabel").textContent = "Suivant →";

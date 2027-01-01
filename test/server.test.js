@@ -26,6 +26,19 @@ test("sans clé WaniKani dans les réglages : seule la fonctionnalité est désa
   } finally { await srv.stop(); }
 });
 
+test("confusions : par paire, la plus récente gagne ; le reste est refusé ; réinitialisation", async () => {
+  const srv = await startServer({ fakeUrl: fake.url });
+  const put = async body => (await (await fetch(srv.url + "api/state", { method: "PUT", headers: { Cookie: "kk_session=" + sessionCookie(), "Content-Type": "application/json" },
+    body: JSON.stringify(body) })).json()).conf;
+  try {
+    assert.deepEqual(await put({ conf: { "待持": [2, 100], "待": [1, 1], "待持侍": [1, 1], "土士": [-1, 1], "末未": "x" } }), { "待持": [2, 100] });
+    assert.deepEqual(await put({ conf: { "待持": [5, 50] } }), { "待持": [2, 100] }, "plus ancien : ignoré");
+    assert.deepEqual(await put({ conf: { "待持": [0, 200] } }), { "待持": [0, 200] }, "« je ne les confonds plus » gagne");
+    assert.deepEqual(await put({ srs: {} }), { "待持": [0, 200] }, "ancienne version de l'appli : rien de perdu");
+    assert.deepEqual(await put({ reset: true }), {});
+  } finally { await srv.stop(); }
+});
+
 test("routes WaniKani réservées aux utilisateurs connectés", async () => {
   fake.reset();
   const srv = await startServer({ fakeUrl: fake.url });

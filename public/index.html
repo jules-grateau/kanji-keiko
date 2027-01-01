@@ -105,6 +105,11 @@
     <div class="today-head"><h3><span class="jp" aria-hidden="true">あ ア</span> Kana</h3></div>
     <div class="row"><span class="note">Réécris les hiragana et les katakana, quand tu veux.</span><button class="ghost" id="openKana">Réviser les kana</button></div>
   </div>
+  <!-- Kanji qu'on confond, côte à côte (js/similar.js) -->
+  <div class="panel home-similar">
+    <div class="today-head"><h3><span class="jp" aria-hidden="true">待 持</span> Kanji similaires</h3></div>
+    <div class="row"><span class="note">Compare ceux que tu confonds, et apprends à les distinguer.</span><button class="ghost" id="openSimilar">Comparer</button></div>
+  </div>
   <!-- Accès à l'écran « Tous les kanji » -->
   <div class="panel home-cat">
     <h3>Tous les kanji</h3>
@@ -254,6 +259,12 @@
     <p class="note">Un kana raté revient quelques cartes plus loin, jusqu’à ce que tu l’aies juste. Rien n’est ajouté à tes révisions.</p>
     <div class="nextrow"><button class="primary" id="kanaGo"></button></div>
   </div>
+</section>
+
+<!-- Kanji similaires : liste, côte à côte et quiz, remplis par js/similar.js -->
+<section id="similarScreen" class="hide">
+  <div class="top"><button class="link" id="similarBack">← Retour</button><span id="similarTitle"></span><span></span></div>
+  <div id="similarBody"></div>
 </section>
 
 <section id="session" class="hide">
@@ -541,6 +552,7 @@
 <script src="js/wk-reviews.js"></script>
 <script src="js/session.js"></script>
 <script src="js/kana.js"></script>
+<script src="js/similar.js"></script>
 <script src="js/tablet.js"></script>
 <script src="js/main.js"></script>
 </body>
