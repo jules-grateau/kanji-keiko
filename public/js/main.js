@@ -9,6 +9,7 @@ initPad();
 initSession();
 initKana();
 initSimilar();
+initReading();
 initTablet();
 initWanikani();
 initApiKey();

@@ -3,19 +3,25 @@
 const { spawn } = require("child_process");
 const crypto = require("crypto");
 const fs = require("fs");
+const http = require("http");
 const os = require("os");
 const path = require("path");
 
 const ROOT = path.join(__dirname, "..");
+const FIXTURES = path.join(__dirname, "fixtures/texts");
 const SECRET = "secret-des-tests";
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // Lance server.js sur un port libre. Renvoie { url, stop, output }.
 async function startServer({ fakeUrl } = {}) {
+  // Textes de « Lire » : quelques vrais textes (test/fixtures/texts, fait par scripts/build-texts.js avec ONLY).
+  const textsServer = http.createServer((req, res) => fs.readFile(path.join(FIXTURES, path.normalize(req.url)), (e, body) => { res.writeHead(e ? 404 : 200); res.end(body); }));
+  await new Promise(r => textsServer.listen(0, "127.0.0.1", r));
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "kk-srv-"));
   const port = 20000 + Math.floor(Math.random() * 20000);
   const env = { ...process.env, GOOGLE_CLIENT_ID: "test.apps.googleusercontent.com", SESSION_SECRET: SECRET, DATA_DIR: dataDir,
-    PORT: String(port), HOST: "127.0.0.1", COOKIE_SECURE: "0", FAKE_WK_URL: fakeUrl || "http://127.0.0.1:9/v2/" };
+    PORT: String(port), HOST: "127.0.0.1", COOKIE_SECURE: "0", FAKE_WK_URL: fakeUrl || "http://127.0.0.1:9/v2/",
+    TEXTS_URL: `http://127.0.0.1:${textsServer.address().port}/` };
   const proc = spawn(process.execPath, ["-r", path.join(__dirname, "redirect-fetch.js"), "server.js"], { cwd: ROOT, env });
   let output = "";
   proc.stdout.on("data", d => { output += d; });
@@ -28,7 +34,7 @@ async function startServer({ fakeUrl } = {}) {
   return {
     url: `http://127.0.0.1:${port}/`,
     output: () => output,
-    stop: () => new Promise(r => { proc.once("exit", r); proc.kill(); }),
+    stop: () => new Promise(r => { textsServer.close(); textsServer.closeAllConnections(); proc.once("exit", r); proc.kill(); }),
   };
 }
 

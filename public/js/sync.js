@@ -53,6 +53,7 @@ function mergeFromServer(remote) {
   mergeIntro(remote.intro);
   saveIntro();
   mergeConfusions(remote.conf);
+  mergeReading(remote);
   // Réglages : ceux du serveur gagnent, sauf si on vient de les changer ici (date plus récente).
   if (remote.settings && remote.settings.t >= settings.t) {
     settings = normalizeSettings(remote.settings);
@@ -71,7 +72,7 @@ async function push(body) {
     const res = await fetchTimeout("api/state", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body || { srs: progress, notes, days: activeDays, intro: introDays, conf: confusions, settings }),
+      body: JSON.stringify(body || { srs: progress, notes, days: activeDays, intro: introDays, conf: confusions, words: knownWords, reads: readDone, marks: bookmarks, settings }),
     });
     if (res.status === 401) { showSignedOut("Ta session a expiré. Reconnecte-toi pour continuer, rien n’est perdu."); return; }
     if (!res.ok) throw new Error(res.status);
@@ -111,6 +112,7 @@ function clearLocalData() {
   introDays = {};
   confusions = {};
   saveConfusions();
+  clearReading();
   settings = normalizeSettings(null);   // les réglages du compte reviendront du serveur
   dirtyNotes = {};
   saveProgress();
@@ -196,7 +198,7 @@ async function initSync() {
   try { localStorage.removeItem("kanji-token"); } catch (e) {}   // ancien système de mot de passe
 
   $("export").onclick = () => {
-    const blob = new Blob([JSON.stringify({ v: 1, srs: progress, notes, conf: confusions, set: { ...settings, wk: undefined } })], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ v: 1, srs: progress, notes, conf: confusions, words: knownWords, reads: readDone, marks: bookmarks, set: { ...settings, wk: undefined } })], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = "kanji-keiko-progression.json";
@@ -211,6 +213,7 @@ async function initSync() {
       const data = JSON.parse(await file.text());
       mergeProgress(data.srs);
       mergeConfusions(data.conf);
+      mergeReading(data);
       Object.assign(notes, data.notes || {});
       saveNotes();
       persist();

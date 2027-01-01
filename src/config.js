@@ -24,7 +24,12 @@ function sessionSecret() {
   return secret;
 }
 
+// Textes de « Lire » (src/texts.js) : une version précise du dépôt, pour que l'index et les textes aillent toujours ensemble.
+const TEXTS_URL = process.env.TEXTS_URL || "https://raw.githubusercontent.com/jules-grateau/kanji-keiko-textes/6cd2cbf768866a226a346e857bc705c46058ec48/";
+
 module.exports = {
+  TEXTS_URL,
+  TEXTS_DIR: path.join(DATA_DIR, "texts"),
   GOOGLE_CLIENT_ID,
   SESSION_SECRET: sessionSecret(),
   SESSION_DAYS: 30,
