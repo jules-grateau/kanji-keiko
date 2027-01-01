@@ -15,7 +15,9 @@ const CACHE = path.join(os.tmpdir(), "kanji-keiko-sources");
 const OUT = path.join(__dirname, "..", "public/data/kana.js");
 
 const SINGLE = [..."あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん"
-  + "がぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽ"];
+  + "がぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽ"
+  + "ぁぃぅぇぉっゃゅょ"];
+const OTHER = [..."ー々"];   // pour écrire des mots entiers (js/write-words.js)
 const COMBINED = [..."きしちにひみりぎじびぴ"].flatMap(k => [..."ゃゅょ"].map(y => k + y));
 const toKatakana = s => s.replace(/[ぁ-ゖ]/g, c => String.fromCharCode(c.charCodeAt(0) + 96));
 
@@ -52,7 +54,7 @@ function transform(d, scale = 1, dx = 0, dy = 0) {
     return [...xml.slice(i, xml.indexOf("</kanji>", i)).matchAll(/<path [^>]*?\bd="([^"]+)"/g)].map(m => m[1]);
   };
   const strokes = {};
-  for (const kana of [SINGLE, SINGLE.map(toKatakana)].flat()) strokes[kana] = paths(kana).map(d => transform(d));
+  for (const kana of [SINGLE, SINGLE.map(toKatakana), OTHER].flat()) strokes[kana] = paths(kana).map(d => transform(d));
   for (const kana of [COMBINED, COMBINED.map(toKatakana)].flat())
     strokes[kana] = [...paths(kana[0]).map(d => transform(d, .66, -7, 18)), ...paths(kana[1]).map(d => transform(d, .68, 43, 21))];
 

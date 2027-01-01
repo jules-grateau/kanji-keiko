@@ -615,6 +615,72 @@ test("navigateur", { skip }, async t => {
     } finally { await off.stop(); }
   });
 
+  await t.test("leçons : écrire les mots, modèle des kanji nouveaux, ajout aux révisions, raté qui revient", async () => {
+    await fresh();
+    const click = id => page.ev(`document.getElementById("${id}").click()`);
+    const tag = () => page.ev(text("wkrWriteTag"));
+    const strokes = () => page.ev("writing.strokes.length");
+    await page.ev("markKnown('木'); progress");
+    await startSession({ what: "les", lsize: "5" });
+    for (let i = 0; i < 4; i++) await click("wkrLzNext");
+    await page.waitFor(`!document.getElementById("wkrWriteOffer").classList.contains("hide")`, "écriture proposée");
+    assert.match(await page.ev(text("wkrWriteList")), /木曜日曜 日 : nouveaux/);
+    await page.screenshot(path.join(SHOTS, "mots-depart.png"));
+    const before = await page.ev("JSON.stringify(progress)");
+    await click("wkrWriteStart");
+    assert.match(await tag(), /曜 et 日 sont nouveaux/);
+    assert.equal(await page.ev(`[...document.querySelectorAll(".write-cell")].map(c => c.innerHTML ? 1 : 0).join("")`), "011", "pas de modèle pour 木, déjà connu");
+    // Un trait de la 1re à la 2e case : une seule surface ; il compte pour la case où il commence.
+    const box = await page.ev(`(() => { const r = document.getElementById("wkrWriteInk").getBoundingClientRect(); return { x: r.x, y: r.y, s: writing.size, cols: writing.cols }; })()`);
+    assert.equal(box.cols, 3, "le mot sur une ligne");
+    const draw = async (x1, y1, x2, y2) => {
+      const at = (type, x, y) => page.send("Input.dispatchMouseEvent", { type, x: box.x + x * box.s, y: box.y + y * box.s, button: "left", buttons: 1, clickCount: 1 });
+      await at("mousePressed", x1, y1);
+      for (let i = 1; i <= 5; i++) await at("mouseMoved", x1 + (x2 - x1) * i / 5, y1 + (y2 - y1) * i / 5);
+      await at("mouseReleased", x2, y2);
+    };
+    await draw(1.2, .3, 1.5, .3);
+    assert.equal(await strokes(), 1);
+    await page.screenshot(path.join(SHOTS, "mots-modele.png"));
+    assert.equal(await page.ev("JSON.stringify(progress)"), before, "montrer un kanji ne l'ajoute pas");
+    await page.ev(`document.querySelector("#wkrWriteAdd button").click()`);
+    assert.ok(await page.ev("!!progress['曜'] && !progress['日']"), "ajouté seulement sur demande");
+    await page.key("Enter");
+    assert.equal(await tag(), "De tête");
+    assert.equal(await strokes(), 0);
+    assert.equal(await page.ev(`[...document.querySelectorAll(".write-cell")].every(c => !c.innerHTML)`), true, "de tête : rien d'affiché");
+    assert.equal(await page.ev(text("wkrWriteAdd")), "");
+    await draw(.3, .5, 1.6, .5);
+    await draw(2.3, .2, 2.3, .8);
+    assert.equal(await strokes(), 2);
+    await click("wkrWriteUndo");
+    assert.equal(await strokes(), 1);
+    await page.key("Enter");
+    assert.equal(await page.ev(`document.querySelectorAll(".write-cell .answer").length`), 3);
+    await page.screenshot(path.join(SHOTS, "mots-verifier.png"));
+    await click("wkrWriteNo");
+    assert.match(await page.ev(text("wkrWriteMsg")), /Raté/);
+    await sleep(450);
+    await click("wkrWriteGo");
+    assert.equal(await tag(), "De tête", "kanji déjà montrés : pas une 2e fois");
+    await sleep(450);
+
+    // Mots longs, kana, répétition et téléphone.
+    await page.send("Emulation.setDeviceMetricsOverride", { width: 375, height: 760, deviceScaleFactor: 2, mobile: true });
+    await page.ev(`writing.queue.unshift({ chars: "食べ物屋さん", meaning: "Food Shop", reading: "たべものやさん" }); nextWritingWord(); setWritingPhase("check")`);
+    assert.equal(await page.ev("writing.cols"), 3);
+    assert.ok(await page.ev("document.documentElement.scrollWidth") <= 375, "rien ne dépasse en largeur");
+    await page.screenshot(path.join(SHOTS, "mots-telephone.png"));
+    await page.send("Emulation.clearDeviceMetricsOverride");
+    await page.ev("judgeWriting(true)");
+    await page.waitFor(`!document.getElementById("wkrPlay").classList.contains("hide") || writing`, "suite");
+    if (await page.ev("!!writing")) await click("wkrWriteSkip");
+    await page.waitFor(`!document.getElementById("wkrPlay").classList.contains("hide")`, "le quiz suit");
+    assert.equal(fake.starts.length, 0, "écrire n'envoie rien à WaniKani");
+    await click("wkrQuit");
+    assert.deepEqual(page.errors, []);
+  });
+
   await t.test("kana : tableau entier, un raté revient dans la séance, au hasard, rien d'enregistré", async () => {
     const off = await startServer({ fakeUrl: fake.url });
     const click = id => page.ev(`document.getElementById("${id}").click()`);
