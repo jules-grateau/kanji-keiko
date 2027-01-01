@@ -160,6 +160,7 @@ public/
     pad.js           zone de dessin
     stroke-order.js  animation de l'ordre des traits
     session.js       déroulé d'une session
+    write-words.js   écrire les mots des leçons WaniKani, avant le quiz
     kana.js          révision libre des hiragana et katakana (sans SRS)
     wanikani.js      clé WaniKani (Réglages) ; radicaux et mnémos WaniKani sur les cartes d'écriture
     wk-reviews.js    écran « Reviews WaniKani » (par le serveur, avec la même clé)

@@ -7,7 +7,7 @@
 //
 // Leçons : chaque item nouveau est présenté par sa fiche complète (rien de caché), l'un après l'autre ; puis un
 // quiz sur ces items, dans le mode choisi (au clavier ou en glissant). Une erreur fait revenir la carte et ne compte
-// pour rien. Un item réussi est commencé sur WaniKani (PUT assignments/:id/start, permission assignments:start) :
+// pour rien. Entre les fiches et le quiz, on peut écrire les mots en kanji (js/write-words.js). Un item réussi est commencé sur WaniKani (PUT assignments/:id/start, permission assignments:start) :
 // il passe en Apprentice 1, et ça ne s'annule pas. Même file d'attente que les reviews (`start: true`).
 //
 // Tout passe par le serveur (api/wk/…, voir src/wanikani.js), qui appelle WaniKani avec la clé de Réglages → WaniKani,
@@ -63,7 +63,7 @@ const el = (tag, cls, text) => {
 };
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const part = id => ["wkrHome", "wkrLz", "wkrReady", "wkrPlay", "wkrSw", "wkrDone"].forEach(x => setHidden(x, x !== id));
+const part = id => ["wkrHome", "wkrLz", "wkrReady", "wkrWrite", "wkrPlay", "wkrSw", "wkrDone"].forEach(x => setHidden(x, x !== id));
 const onScreen = () => !$("wkr").classList.contains("hide");
 const visible = id => onScreen() && !$(id).classList.contains("hide");
 const playing = () => visible("wkrPlay");                      // séance au clavier
@@ -1077,9 +1077,24 @@ function lzReady() {
   $("wkrReadyRow").replaceChildren(...items.map(x => glyph(el("span", "wkr-" + x.type + ((x.chars || "").length > 1 ? " wkr-long" : "")), x)));
   $("wkrReadyNote").textContent = S.demo ? "Démo : rien n'est envoyé à WaniKani."
     : "Chaque item réussi commence sur WaniKani (Apprentice 1) : ça ne s'annule pas.";
+  // Mots en kanji de la leçon : on propose de les écrire d'abord.
+  const words = lzWords();
+  setHidden("wkrWriteOffer", !words.length);
+  $("wkrWriteStart").textContent = words.length > 1 ? "✍️ Écrire les " + words.length + " mots" : "✍️ Écrire le mot";
+  $("wkrWriteList").replaceChildren(...words.map(w => {
+    const fresh = newKanjiOf(w), d = el("div"), b = el("b", "", w.chars);
+    b.lang = "ja";
+    d.append(b, el("small", "", fresh.length ? fresh.join(" ") + (fresh.length > 1 ? " : nouveaux" : " : nouveau") + " à l'écriture" : "kanji déjà connus"));
+    return d;
+  }));
+  $("wkrQuizGo").className = words.length ? "link" : "primary wkr-go";
+  $("wkrQuizGo").textContent = words.length ? "Aller directement au quiz" : "Commencer le quiz";
   show("wkrReady");
   $("wkrReadyT").focus({ preventScroll: true });
 }
+
+const lzWords = () => S.lz.items.filter(i => i.type === "vocabulary" && needsKanji(i))
+  .map(i => ({ chars: i.chars, meaning: i.meanings[0], reading: read(i) }));
 
 function lzQuiz() {
   S.queue = shuffle(S.lz.items.slice());
@@ -1091,6 +1106,7 @@ function initLessons() {
   $("wkrLzNext").onclick = () => lzGo(1);
   $("wkrLzQuit").onclick = home;
   $("wkrQuizGo").onclick = lzQuiz;
+  $("wkrWriteStart").onclick = () => { show("wkrWrite"); startWriting(lzWords(), lzQuiz); };
   $("wkrLzAgain").onclick = () => { S.lz.i = 0; show("wkrLz"); lzRender(-1); $("wkrLzCard").focus({ preventScroll: true }); };
   // Glisser la fiche : à gauche la suivante, à droite la précédente (le défilement vertical reste au navigateur).
   const c = $("wkrLzCard");

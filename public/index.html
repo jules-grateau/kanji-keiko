@@ -425,8 +425,28 @@
     <p class="wkr-sub" id="wkrReadySub"></p>
     <div class="wkr-ready-row" id="wkrReadyRow"></div>
     <p class="wkr-sub" id="wkrReadyNote"></p>
+    <div id="wkrWriteOffer" class="hide">
+      <div class="write-list" id="wkrWriteList"></div>
+      <button type="button" class="primary wkr-go" id="wkrWriteStart"></button>
+    </div>
     <button type="button" class="primary wkr-go" id="wkrQuizGo">Commencer le quiz</button>
     <button type="button" class="link" id="wkrLzAgain">← Revoir les leçons</button>
+  </div>
+
+  <!-- Écrire les mots de la leçon, avant le quiz (js/write-words.js) : une case par caractère, une seule surface d'encre. -->
+  <div id="wkrWrite" class="hide">
+    <div class="top"><b id="wkrWriteN"></b><button class="link" id="wkrWriteSkip">Passer au quiz</button></div>
+    <div class="panel">
+      <div class="meta"><span class="badge" id="wkrWriteTag"></span></div>
+      <div class="mean" id="wkrWriteMean"></div>
+      <div class="jp write-read" id="wkrWriteRead" lang="ja"></div>
+      <div><div class="write-sheet" id="wkrWriteSheet" lang="ja"><canvas id="wkrWriteInk"></canvas></div></div>
+      <div class="write-tools"><button class="ghost" id="wkrWriteUndo" title="Retirer le dernier trait (Ctrl+Z)">↶ Trait</button><button class="ghost" id="wkrWriteClear">✕ Effacer</button></div>
+      <div class="verdict" id="wkrWriteMsg" role="status"></div>
+      <div class="write-add" id="wkrWriteAdd"></div>
+      <div class="actions" id="wkrWriteMain"><button class="primary" id="wkrWriteGo"></button></div>
+      <div class="actions grade hide" id="wkrWriteGrade"><button class="n" id="wkrWriteNo">Raté <kbd>1</kbd></button><button class="y" id="wkrWriteYes">J’avais juste <kbd>2</kbd></button></div>
+    </div>
   </div>
 
   <!-- Mode « En glissant » : une question (sens ou lecture) par carte. -->
@@ -517,6 +537,7 @@
 <script src="js/wanikani.js"></script>
 <script src="js/apikey.js"></script>
 <script src="js/vendor/wanakana.min.js"></script>
+<script src="js/write-words.js"></script>
 <script src="js/wk-reviews.js"></script>
 <script src="js/session.js"></script>
 <script src="js/kana.js"></script>
