@@ -100,6 +100,11 @@
     <div class="today-head"><h3>🐊 Reviews WaniKani</h3><b id="wkrEntryCount"></b></div>
     <div class="row"><span class="note" id="wkrEntryNote"></span><button class="ghost" id="wkrOpen">Faire mes reviews</button></div>
   </div>
+  <!-- Révision libre des hiragana et katakana, sans SRS (js/kana.js) -->
+  <div class="panel home-kana">
+    <div class="today-head"><h3><span class="jp" aria-hidden="true">あ ア</span> Kana</h3></div>
+    <div class="row"><span class="note">Réécris les hiragana et les katakana, quand tu veux.</span><button class="ghost" id="openKana">Réviser les kana</button></div>
+  </div>
   <!-- Accès à l'écran « Tous les kanji » -->
   <div class="panel home-cat">
     <h3>Tous les kanji</h3>
@@ -227,6 +232,30 @@
   </div>
 </section>
 
+<!-- Réviser les kana : choix de la séance (js/kana.js). La séance elle-même utilise l'écran « session ». -->
+<section id="kana" class="hide">
+  <div class="top"><button class="link" id="kanaBack">← Retour</button><span>Réviser les kana</span><span></span></div>
+  <div class="panel">
+    <p class="set-label" id="kanaQWhat">Quels kana ?</p>
+    <div class="kana-picks two" role="group" aria-labelledby="kanaQWhat">
+      <button class="kana-pick" data-script="hira"><span class="jp" aria-hidden="true">あ</span><b>Hiragana</b></button>
+      <button class="kana-pick" data-script="kata"><span class="jp" aria-hidden="true">ア</span><b>Katakana</b></button>
+    </div>
+    <label class="chk"><input type="checkbox" id="kanaVoiced"> Avec les sons modifiés (が, ぱ…)</label>
+    <label class="chk"><input type="checkbox" id="kanaCombined"> Avec les sons combinés (きゃ, しゅ…)</label>
+    <p class="set-label" id="kanaQHow">Comment ?</p>
+    <div class="kana-picks" role="group" aria-labelledby="kanaQHow">
+      <button class="kana-pick" data-mode="table"><span class="jp" aria-hidden="true">表</span><span><b>Tableau entier</b><small>Dans l’ordre : le tableau se remplit au fur et à mesure</small></span></button>
+      <button class="kana-pick" data-mode="random"><span aria-hidden="true">🎲</span><span><b>Au hasard</b><small>Des kana mélangés</small></span></button>
+    </div>
+    <div class="kana-picks three" id="kanaSizes" role="group" aria-label="Combien de kana">
+      <button class="kana-pick" data-size="10"><b>10</b></button><button class="kana-pick" data-size="20"><b>20</b></button><button class="kana-pick" data-size="all"><b>Tous</b></button>
+    </div>
+    <p class="note">Un kana raté revient quelques cartes plus loin, jusqu’à ce que tu l’aies juste. Rien n’est ajouté à tes révisions.</p>
+    <div class="nextrow"><button class="primary" id="kanaGo"></button></div>
+  </div>
+</section>
+
 <section id="session" class="hide">
   <div class="top"><button class="link" id="back" title="Annuler la dernière réponse et refaire ce kanji">← Précédent</button><span id="count"></span><span class="top-right"><button class="link" id="tabletBtn" title="Plein écran pour tablette graphique (F)">⛶ Plein écran</button><button class="link" id="quit">Terminer</button></span></div>
   <div class="prog"><i id="pbar"></i></div>
@@ -250,7 +279,7 @@
       </div>
       <div class="answer-col">
         <div class="square replay" id="animBox" title="Toucher pour rejouer"><div class="square-art" id="anim"></div><span class="cap">Ordre</span></div>
-        <div class="square"><div class="square-art" id="final"></div><span class="cap">Kanji</span></div>
+        <div class="square"><div class="square-art" id="final"></div><span class="cap" id="finalCap">Kanji</span></div>
       </div>
     </div>
 
@@ -455,7 +484,8 @@
     <p class="end-streak" id="eStreak"></p>
     <p class="note end-known" id="eKnown"></p>
     <div id="missWrap" class="hide"><p class="note" style="margin-top:14px">À retravailler :</p><div class="miss" id="miss"></div></div>
-    <div class="nextrow"><button class="primary" id="again">Retour</button></div>
+    <div id="kanaEnd" class="hide"></div>
+    <div class="nextrow"><button class="ghost hide" id="kanaRedo"></button> <button class="primary" id="again">Retour</button></div>
   </div>
 </section>
 </main>
@@ -467,6 +497,7 @@
      L’ordre compte : données, outils, logique, écrans, puis main.js qui démarre tout. -->
 <script src="data/kanji.js"></script>
 <script src="data/strokes.js"></script>
+<script src="data/kana.js"></script>
 <script src="data/origins.js"></script>
 <script src="data/words.js"></script>
 <script src="js/util.js"></script>
@@ -488,6 +519,7 @@
 <script src="js/vendor/wanakana.min.js"></script>
 <script src="js/wk-reviews.js"></script>
 <script src="js/session.js"></script>
+<script src="js/kana.js"></script>
 <script src="js/tablet.js"></script>
 <script src="js/main.js"></script>
 </body>

@@ -150,6 +150,7 @@ public/
   css/wk-reviews.css styles de l'écran « Reviews WaniKani » (tout est préfixé wkr-)
   data/kanji.js      liste des kanji (une ligne par kanji, format décrit en tête)
   data/strokes.js    tracés SVG de l'ordre des traits
+  data/kana.js       tracés des hiragana et katakana (scripts/build-kana.js)
   js/
     util.js          helpers ($, échappement, localStorage, kana)
     kanji.js         accès aux données, noms des composants, astuces
@@ -159,6 +160,7 @@ public/
     pad.js           zone de dessin
     stroke-order.js  animation de l'ordre des traits
     session.js       déroulé d'une session
+    kana.js          révision libre des hiragana et katakana (sans SRS)
     wanikani.js      clé WaniKani (Réglages) ; radicaux et mnémos WaniKani sur les cartes d'écriture
     wk-reviews.js    écran « Reviews WaniKani » (par le serveur, avec la même clé)
     vendor/wanakana.min.js   WanaKana (MIT) : romaji → kana

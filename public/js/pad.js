@@ -59,9 +59,21 @@ function drawStroke(points) {
 }
 
 // Kanji attendu en rouge transparent, pour comparer ou repasser dessus.
+// Kana : ses tracés KanjiVG, car la police d'imprimerie s'éloigne de la forme écrite à la main (き, さ, り…).
 function drawOverlay(char) {
   ctx.save();
   ctx.globalAlpha = .3;
+  if (isKana(char)) {
+    const all = new Path2D();   // un seul chemin : les croisements ne sont pas plus foncés
+    STROKES[char].forEach(d => all.addPath(new Path2D(d)));
+    ctx.scale(SIZE / 109, SIZE / 109);
+    ctx.lineCap = ctx.lineJoin = "round";
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = cssVar(overlayColor);
+    ctx.stroke(all);
+    ctx.restore();
+    return;
+  }
   ctx.fillStyle = cssVar(overlayColor);
   ctx.font = '500 520px "Shippori Mincho","Hiragino Mincho ProN","Yu Mincho",serif';
   ctx.textAlign = "center";

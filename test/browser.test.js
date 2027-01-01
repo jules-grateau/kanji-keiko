@@ -614,4 +614,106 @@ test("navigateur", { skip }, async t => {
       assert.deepEqual(page.errors, []);
     } finally { await off.stop(); }
   });
+
+  await t.test("kana : tableau entier, un raté revient dans la séance, au hasard, rien d'enregistré", async () => {
+    const off = await startServer({ fakeUrl: fake.url });
+    const click = id => page.ev(`document.getElementById("${id}").click()`);
+    const visible = id => page.ev(`!document.getElementById("${id}").classList.contains("hide")`);
+    const current = () => page.ev("session.current");
+    // Les boutons d'action ignorent un 2e clic trop rapide (double-clic) : on répond directement.
+    const answer = ok => page.ev(`reveal(); ${ok ? "judgeCorrect()" : "judge(false); next()"}`);
+    try {
+      await page.goto(off.url);
+      await page.waitFor(`!document.getElementById("home").classList.contains("hide")`, "accueil");
+      await page.screenshot(path.join(SHOTS, "kana-accueil.png"));
+      const before = await page.ev("JSON.stringify([progress, introDays, activeDays])");
+
+      // Chaque kana proposé a ses tracés ; 46 + 25 + 33 par écriture.
+      assert.equal(await page.ev("Object.keys(KANA).length"), 208);
+      assert.deepEqual(await page.ev("Object.keys(KANA).filter(k => !STROKES[k] || !KANA[k].romaji)"), []);
+
+      await click("openKana");
+      assert.equal(await page.ev(text("kanaGo")), "Commencer · 46 kana");
+      await page.ev(`document.querySelector('#kana [data-script="hira"]').click()`);
+      assert.equal(await page.ev(`document.getElementById("kanaGo").disabled`), true, "aucune écriture choisie");
+      await page.ev(`document.querySelector('#kana [data-script="hira"]').click()`);
+      await page.screenshot(path.join(SHOTS, "kana-choix.png"));
+
+      // Tableau entier, dans l'ordre. え raté : revient après 4 autres cartes.
+      await click("kanaGo");
+      assert.equal(await page.ev(text("mean")), "a");
+      const order = [];
+      for (let i = 0; i < 9; i++) {
+        const k = await current();
+        order.push(k);
+        await answer(!(k === "え" && order.indexOf("え") === i));
+      }
+      assert.equal(order.join(""), "あいうえおかきくえ");
+      assert.equal(await page.ev(`document.querySelectorAll("#readings .ok").length`), 7);
+      assert.equal(await page.ev(`document.querySelectorAll("#readings .late").length`), 1);
+      assert.equal(await page.ev(text("count")), "8 / 46 kana");
+      await click("back");
+      assert.equal(await current(), "え", "« Précédent » annule la dernière réponse");
+      await answer(true);
+
+      await page.drag("#cv", 60, 40);
+      await page.screenshot(path.join(SHOTS, "kana-ecrire.png"));
+      await page.ev("document.activeElement.blur()");
+      await page.key("Enter");
+      assert.ok(await visible("grade"), "Entrée = Vérifier");
+      assert.equal(await visible("known"), false);
+      assert.equal(await visible("explain"), false);
+      await sleep(1500);
+      await page.screenshot(path.join(SHOTS, "kana-verifier.png"));
+      await page.ev("toggleTablet()");
+      await sleep(300);
+      await page.screenshot(path.join(SHOTS, "kana-tablette.png"));
+      await page.ev("toggleTablet()");
+      await page.ev("judgeCorrect()");
+      await page.send("Emulation.setDeviceMetricsOverride", { width: 375, height: 760, deviceScaleFactor: 2, mobile: true });
+      await page.ev("reveal()");
+      await sleep(300);
+      assert.ok(await page.ev("document.documentElement.scrollWidth") <= 375, "rien ne dépasse en largeur");
+      await page.screenshot(path.join(SHOTS, "kana-telephone.png"));
+      await page.ev("judgeCorrect()");
+      while (!(await visible("end"))) await answer(true);
+      assert.equal(await page.ev(text("eOk")), "45");
+      assert.equal(await page.ev(text("eKo")), "1");
+      await page.screenshot(path.join(SHOTS, "kana-fin.png"));
+      await page.send("Emulation.clearDeviceMetricsOverride");
+      await click("kanaRedo");
+      assert.equal(await current(), "え");
+      assert.equal(await page.ev(text("count")), "0 / 1 kana");
+      await answer(false);
+      assert.equal(await current(), "え", "seul dans la file : il revient tout de suite");
+      await answer(true);
+      await click("again");
+
+      // Au hasard : 20 kana différents, avec les sons combinés, dans les deux écritures ; pas de tableau.
+      await click("openKana");
+      await page.ev(`document.querySelector('#kana [data-script="kata"]').click(); document.querySelector('#kana [data-mode="random"]').click();
+        document.getElementById("kanaCombined").click()`);
+      assert.equal(await page.ev(text("kanaGo")), "Commencer · 20 kana");
+      await click("kanaGo");
+      assert.equal(await page.ev("new Set([session.current, ...session.queue]).size"), 20);
+      assert.equal(await visible("readings"), false);
+      await page.ev(`session.queue.unshift("きゃ"); next(); reveal()`);
+      await sleep(3000);
+      await page.screenshot(path.join(SHOTS, "kana-combine.png"));
+      await click("quit");
+      await click("again");
+
+      assert.equal(await page.ev("JSON.stringify([progress, introDays, activeDays])"), before, "rien d'enregistré");
+
+      // Une séance de kanji ensuite : ses propres éléments sont revenus.
+      await click("learnBtn");
+      assert.ok(await visible("known"));
+      assert.ok(await visible("explain"));
+      assert.equal(await page.ev(text("finalCap")), "Kanji");
+      await click("quit");
+      assert.equal(await visible("kanaEnd"), false);
+      assert.equal(await visible("kanaRedo"), false);
+      assert.deepEqual(page.errors, []);
+    } finally { await page.send("Emulation.clearDeviceMetricsOverride"); await off.stop(); }
+  });
 });
