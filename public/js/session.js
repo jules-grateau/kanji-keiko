@@ -1,11 +1,13 @@
 // Session d'entraînement : une carte par kanji, l'utilisateur l'écrit puis se corrige.
 
 let session = null;
+// Une séance de kana (js/kana.js) utilise le même écran et les mêmes boutons : session.kana est alors rempli,
+// et les étapes qui diffèrent (carte, réponse, retour, fin) passent par js/kana.js.
 // Écart avant qu'un kanji raté revienne : REDO_GAP puis RELEARN_GAP cartes (constantes dans srs.js).
 
 function showScreen(id) {
-  ["login", "home", "settings", "srsInfo", "sources", "catalog", "session", "end", "wkr"].forEach(x => $(x).classList.toggle("hide", x !== id));
-  document.body.classList.toggle("focus", ["session", "catalog", "settings", "srsInfo", "sources", "wkr"].includes(id));   // on masque le titre pour gagner de la place
+  ["login", "home", "settings", "srsInfo", "sources", "catalog", "kana", "session", "end", "wkr"].forEach(x => $(x).classList.toggle("hide", x !== id));
+  document.body.classList.toggle("focus", ["session", "kana", "catalog", "settings", "srsInfo", "sources", "wkr"].includes(id));   // on masque le titre pour gagner de la place
   document.body.classList.toggle("wkr-wide", id === "wkr");   // reviews WaniKani : grille de cartes, sur toute la largeur
   document.body.classList.toggle("on-home", id === "home");    // bouton ⚙ Réglages dans l'en-tête
   document.body.classList.toggle("catalog", id === "catalog");   // écran à hauteur fixe (voir style.css)
@@ -50,7 +52,10 @@ function startSession(mode, extraNew = 0) {
 // Affiche la carte suivante : sens et lectures, zone de dessin vierge.
 function nextCard() {
   if (!session.queue.length) return finishSession();
+  if (session.kana) return nextKanaCard();
   const k = kanjiInfo(session.current = session.queue.shift());
+  setHidden("known", false);
+  $("finalCap").textContent = "Kanji";
   session.judged = false;
   session.discovering = session.toDiscover.has(k.char);
   session.warming = session.warmup.has(k.char);
@@ -99,6 +104,7 @@ function nextCard() {
 function showDiscovery(char) {
   setHidden("readings", false);
   setHidden("checkrow", true);
+  setHidden("explain", false);
   setHidden("result", false);
   setHidden("story", false);
   setHidden("nextrow", false);
@@ -163,8 +169,10 @@ function judgeWarmup(ok) {
 // Montre la réponse par-dessus le tracé ; l'utilisateur s'auto-évalue ensuite.
 function reveal() {
   if (!session || session.judged || session.discovering || !$("result").classList.contains("hide")) return;
+  if (session.kana) return revealKana();
   const char = session.current;
 
+  setHidden("explain", false);
   setHidden("result", false);
   setHidden("story", false);
   setHidden("checkrow", true);
@@ -201,6 +209,7 @@ function remember(char) {
 // Un même kanji peut avoir deux réponses d'affilée (Raté puis « Je le maîtrise ») : on annule les deux.
 function goBack() {
   if (!session || !session.history.length) return;
+  if (session.kana) return goBackKana();
   const char = session.history[session.history.length - 1].char;
   let entry;
   while (session.history.length && session.history[session.history.length - 1].char === char) entry = session.history.pop();
@@ -217,6 +226,7 @@ function goBack() {
 // ---------- Réponses ----------
 
 function judge(ok) {
+  if (session.kana) return judgeKana(ok);
   if (session.warming) return judgeWarmup(ok);
   const char = session.current;
   remember(char);
@@ -267,6 +277,7 @@ function judge(ok) {
 
 // « J'avais juste » : on enchaîne directement, le verdict s'affiche dans le bandeau du bas.
 function judgeCorrect() {
+  if (session.kana) return judgeKanaCorrect();
   const char = session.current;
   if (session.warming) {
     judge(true);
@@ -402,6 +413,9 @@ function renderExplanation(char) {
 
 function finishSession() {
   if (!session) return;
+  setHidden("kanaEnd", !session.kana);
+  setHidden("kanaRedo", true);
+  if (session.kana) return finishKana();
   $("eOk").textContent = session.ok;
   $("eKo").textContent = session.ko;
   $("eAll").textContent = session.seen.size;

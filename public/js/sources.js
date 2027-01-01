@@ -2,7 +2,7 @@
 // Tout est décrit ici, une seule fois.
 //
 // data/kanji.js, origins.js et words.js sont générés par scripts/build-data.js, qui télécharge chaque source ci-dessous ;
-// data/strokes.js vient de KanjiVG. L'en-tête de chaque fichier de données détaille colonne par colonne.
+// data/strokes.js et data/kana.js (scripts/build-kana.js) viennent de KanjiVG. L'en-tête de chaque fichier de données détaille colonne par colonne.
 
 const SOURCES = {
   kanjidic: {
@@ -17,7 +17,7 @@ const SOURCES = {
     author: "Ulrich Apel et les contributeurs de KanjiVG",
     license: "CC BY-SA 3.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0/deed.fr",
     url: "https://kanjivg.tagaini.net/",
-    used: "tracés et ordre des traits (animation, trait par trait, kanji affiché sur ton dessin), nombre de traits, "
+    used: "tracés et ordre des traits (animation, trait par trait, kanji ou kana affiché sur ton dessin), nombre de traits, "
       + "découpe d'un kanji en kanji plus simples (働 = 人 + 動), et le kanji 書 de l'icône de l'appli",
   },
   jlpt: {
@@ -125,6 +125,10 @@ function renderCardSources(char, revealed) {
     if (phoneticFamily(k) && k.family) parts.push(sourceLink("kanjium", "famille phonétique"));
     if (k.similar) parts.push(sourceLink("kanjium", "« ne pas confondre »") + " / " + sourceLink("yencken", "").trim());
   }
+  showCardSources(parts);
+}
+
+function showCardSources(parts) {
   $("cardSources").innerHTML = "Sources : " + parts.join(" · ")
     + ` · <button class="link" data-sources>licences</button>`;
   $("cardSources").querySelector("[data-sources]").onclick = openSourcesPage;
