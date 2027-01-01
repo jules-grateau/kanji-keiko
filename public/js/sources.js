@@ -26,14 +26,14 @@ const SOURCES = {
     license: "non précisée",
     url: "http://www.tanos.co.uk/jlpt/",
     used: "niveau JLPT (N5 à N1) de chaque kanji ; mots courants : priorité aux mots des listes de vocabulaire "
-      + "JLPT (mises en CSV par open-anki-jlpt-decks, MIT)",
+      + "JLPT (mises en CSV par open-anki-jlpt-decks, MIT) ; « Lire » : niveau des mots et niveau estimé des textes",
   },
   jmdict: {
     name: "JMdict", short: "JMdict",
     author: "Electronic Dictionary Research and Development Group (EDRDG)",
     license: "CC BY-SA 4.0", licenseUrl: "https://www.edrdg.org/edrdg/licence.html",
     url: "https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project",
-    used: "mots courants de chaque kanji : écriture, lecture, sens anglais et fréquence",
+    used: "mots courants de chaque kanji : écriture, lecture, sens anglais et fréquence ; sens des mots touchés dans « Lire »",
   },
   jmdictFurigana: {
     name: "JmdictFurigana", short: "JmdictFurigana",
@@ -91,6 +91,34 @@ const SOURCES = {
     license: "MIT", licenseUrl: "https://github.com/WaniKani/WanaKana/blob/master/LICENSE",
     url: "https://github.com/WaniKani/WanaKana",
     used: "reviews WaniKani : conversion du romaji tapé en kana (js/vendor/wanakana.min.js)",
+  },
+  aozora: {
+    name: "Aozora Bunko (青空文庫)", short: "Aozora Bunko",
+    author: "Les bénévoles d'Aozora Bunko ; auteur et traducteur indiqués sur chaque texte",
+    license: "œuvres du domaine public ; catalogue CC BY 4.0", licenseUrl: "https://www.aozora.gr.jp/guide/kijyunn.html",
+    url: "https://www.aozora.gr.jp/",
+    used: "« Lire » : livres pour la jeunesse, romans et nouvelles en orthographe moderne, texte intégral et furigana du livre",
+  },
+  storybooks: {
+    name: "Storybooks Japan (Global Storybooks)", short: "Storybooks Japan",
+    author: "African Storybook et les traducteurs de Storybooks Japan ; noms indiqués sur chaque conte",
+    license: "CC BY 3.0 ou 4.0, indiquée sur chaque conte", licenseUrl: "https://creativecommons.org/licenses/by/4.0/deed.fr",
+    url: "https://global-asp.github.io/storybooks-japan/",
+    used: "« Lire » : contes courts traduits en japonais. Seuls ceux sous CC BY sont repris ; furigana ajoutés",
+  },
+  wikipedia: {
+    name: "Wikipédia en japonais", short: "Wikipédia",
+    author: "Les contributeurs de Wikipédia (historique sur la page de chaque article)",
+    license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/deed.fr",
+    url: "https://ja.wikipedia.org/wiki/Category:秀逸な記事",
+    used: "« Lire » : début d'articles « de qualité » ; furigana ajoutés",
+  },
+  kuromoji: {
+    name: "kuromoji.js, dictionnaire IPADIC", short: "kuromoji",
+    author: "Takuya Asano ; dictionnaire du Nara Institute of Science and Technology",
+    license: "Apache 2.0 ; licence du NAIST pour IPADIC", licenseUrl: "https://github.com/takuyaa/kuromoji.js#license",
+    url: "https://github.com/takuyaa/kuromoji.js",
+    used: "« Lire » : découpe des textes en mots, et lecture des mots sans furigana dans le livre. C'est automatique : il peut se tromper",
   },
   kanjiData: {
     name: "kanji-data", short: "kanji-data",
@@ -154,7 +182,7 @@ function renderSourcesPage() {
 }
 
 function openSourcesPage() {
-  sourcesReturnTo = ["home", "settings", "session"].find(id => !$(id).classList.contains("hide")) || "home";
+  sourcesReturnTo = ["home", "settings", "session", "readScreen"].find(id => !$(id).classList.contains("hide")) || "home";
   renderSourcesPage();
   showScreen("sources");
   window.scrollTo(0, 0);

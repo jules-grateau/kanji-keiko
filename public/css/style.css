@@ -771,20 +771,21 @@ body.catalog .toast { bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
 
 @media (min-width: 900px) {
   main { max-width: 1200px; }
-  #login, #end, #settings, #kana, #similarScreen { max-width: 640px; margin-inline: auto; }
+  #login, #end, #settings, #kana, #similarScreen, #readScreen { max-width: 640px; margin-inline: auto; }
 
   /* Accueil : à gauche [série | objectif] puis « Tous les kanji », à droite « Ma progression ».
      Les deux colonnes ont la même hauteur : « Tous les kanji » s'étire, son bouton calé en bas. */
   #home {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    grid-template-rows: auto auto auto auto auto 1fr;
+    grid-template-rows: auto auto auto auto auto auto 1fr;
     grid-template-areas:
       "welcome  welcome"
       "top      progress"
       "upcoming progress"
       "kana     progress"
       "similar  progress"
+      "read     progress"
       "cat      progress";
     column-gap: 16px;
   }
@@ -793,6 +794,7 @@ body.catalog .toast { bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
   #home .home-upcoming { grid-area: upcoming; }
   #home .home-kana { grid-area: kana; }
   #home .home-similar { grid-area: similar; }
+  #home .home-read { grid-area: read; }
   #home .home-cat { grid-area: cat; display: flex; flex-direction: column; }
   #home .home-cat .row { margin-top: auto; }
   #home .home-progress { grid-area: progress; }
@@ -998,7 +1000,7 @@ dialog.install-help { text-align: left; }
 /* ============================================================
    Kana (js/kana.js) : choix de la séance, et tableau qui se remplit
    ============================================================ */
-.home-kana .note, .home-similar .note { flex: 1 1 200px; }
+.home-kana .note, .home-similar .note, .home-read .note { flex: 1 1 200px; }
 .kana-picks { display: grid; gap: 10px; margin: 8px 0 12px; }
 .kana-picks.two { grid-template-columns: 1fr 1fr; }
 .kana-picks.three { grid-template-columns: repeat(3, 1fr); }
@@ -1109,3 +1111,63 @@ dialog.install-help { text-align: left; }
 .write-list div { display: flex; align-items: center; gap: 12px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); text-align: left; }
 .write-list b { font: 500 24px "Shippori Mincho", serif; }
 .write-list small { color: var(--muted); }
+
+/* ============================================================
+   Lire (js/reading.js)
+   ============================================================ */
+.read-four { grid-template-columns: repeat(4, 1fr); }
+.read-four .kana-pick { justify-content: center; padding: 10px 2px; font-size: 14px; }
+#readSearch { width: 100%; margin: 8px 0 4px; }
+.read-row > span { min-width: 0; }
+.read-row .jp { display: block; font-size: 18px; white-space: normal; overflow-wrap: anywhere; }
+.read-row b { white-space: nowrap; font-weight: 500; font-size: 14px; color: var(--muted); }
+.read-five { grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.read-five .kana-pick { justify-content: center; padding: 10px 0; font-size: 13px; }
+.jlpt-tag { border: 1px solid var(--indigo); border-radius: 6px; padding: 1px 6px; color: var(--indigo); font-weight: 700; white-space: nowrap; }
+.read-level { border-bottom: 1px solid var(--line); padding-bottom: 10px; margin-bottom: 10px; font-size: 13.5px; color: var(--muted); }
+.read-level summary { cursor: pointer; line-height: 1.8; font-size: inherit; text-transform: none; letter-spacing: normal; }
+.read-row small span { white-space: nowrap; }
+.share p { margin: 12px 0 6px; font-weight: 700; color: var(--ink); }
+.share { --tint: var(--indigo); }
+.share.stages { --tint: var(--red); }
+.share-bar { display: flex; gap: 2px; height: 14px; border-radius: 4px; overflow: hidden; }
+.share-bar i { flex: 1 1 0; min-width: 2px; border-radius: 2px; }
+.share-legend { display: flex; flex-wrap: wrap; gap: 3px 14px; margin-top: 7px; font-size: 13px; }
+.share-legend i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 3px; }
+.share-legend b { color: var(--ink); }
+.t-1 { background: color-mix(in srgb, var(--tint) 30%, var(--card)); }
+.t-2 { background: color-mix(in srgb, var(--tint) 47%, var(--card)); }
+.t-3 { background: color-mix(in srgb, var(--tint) 65%, var(--card)); }
+.t-4 { background: color-mix(in srgb, var(--tint) 82%, var(--card)); }
+.t-5 { background: var(--tint); }
+.t-mark { background: var(--ochre); }
+.t-none { background: repeating-linear-gradient(135deg, var(--line) 0 3px, var(--card) 3px 6px); }
+.read-head { display: flex; flex-direction: column; color: var(--muted); font-size: 13.5px; border-bottom: 1px solid var(--line); padding-bottom: 10px; margin-bottom: 10px; }
+.read-head b { color: var(--ink); font-size: 20px; }
+.read-text { font-size: 20px; line-height: 2.2; white-space: pre-wrap; overflow-wrap: anywhere; }
+.read-text p { margin: 8px 0; }
+.read-text rt { font-size: 10.5px; }
+.rw { cursor: pointer; border-radius: 4px; }
+.rw.new { border-bottom: 1.5px dotted var(--red); }
+.rw.new rt { color: var(--red); }
+.rw.on { background: color-mix(in srgb, var(--red) 16%, transparent); }
+#readWord {
+  position: sticky;
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--ink);
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: 0 6px 24px rgb(0 0 0 / .18);
+}
+#readWord > div { flex: 1; min-width: 0; }
+#readWord b { font-size: 20px; }
+#readWord p { margin: 2px 0 0; font-size: 14px; line-height: 1.4; }
+#readWord .ghost { flex: none; max-width: 45%; }
+.read-ok { color: var(--ok); }
+.read-done[aria-pressed="true"] { border-color: var(--ok); color: var(--ok); }
+#readPackNote { flex: 1 1 180px; }

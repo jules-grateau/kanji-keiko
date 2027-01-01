@@ -77,6 +77,19 @@ Ce n'est pas un proxy ouvert : routes réservées aux utilisateurs connectés, h
 Chaque résultat attend dans le navigateur (localStorage) jusqu'à ce que WaniKani l'ait enregistré, même après un rechargement.
 Le nombre enregistré / en attente / refusé est toujours affiché ; un refus montre le motif exact donné par WaniKani.
 
+## Lire
+
+De vrais textes (livres d'Aozora Bunko, contes de Storybooks Japan, articles de Wikipédia), choisis selon les mots connus :
+ceux des leçons WaniKani déjà faites, et ceux marqués « Je connais ce mot ». Furigana seulement sur les autres.
+
+Les textes ne sont pas dans ce dépôt mais dans [kanji-keiko-textes](https://github.com/jules-grateau/kanji-keiko-textes).
+Au démarrage, le serveur y télécharge l'index (les mots de chaque passage) ; il télécharge un texte la première fois
+qu'on l'ouvre. Tout est gardé dans `DATA_DIR/texts` ([src/texts.js](src/texts.js)). L'appli garde les textes ouverts et
+ceux de « Préparer du hors ligne », pour lire et chercher sans réseau.
+
+Mettre à jour les textes : [scripts/build-texts.js](scripts/build-texts.js), pousser dans kanji-keiko-textes, puis mettre
+le numéro du nouveau commit dans `TEXTS_URL` ([src/config.js](src/config.js)).
+
 ## Tests
 
 ```sh
@@ -141,6 +154,7 @@ src/
   session.js         cookie de session signé
   store.js           un fichier JSON par utilisateur, fusion des données
   apikeys.js         clés API (empreintes seulement) pour GET /api/v1/progress
+  texts.js           « Lire » : recherche dans les textes, et textes à la demande
   wanikani.js        relais vers l'API WaniKani pour les reviews (clé WaniKani du compte)
   http.js            réponses, lecture du corps, fichiers statiques
 
@@ -161,6 +175,8 @@ public/
     stroke-order.js  animation de l'ordre des traits
     session.js       déroulé d'une session
     similar.js       kanji similaires : confusions, côte à côte, quiz
+    reading.js       « Lire » : vrais textes selon les mots connus
+    known-words.js   « Lire » : mots connus et choix d'un extrait, aussi utilisé par le serveur
     write-words.js   écrire les mots des leçons WaniKani, avant le quiz
     kana.js          révision libre des hiragana et katakana (sans SRS)
     wanikani.js      clé WaniKani (Réglages) ; radicaux et mnémos WaniKani sur les cartes d'écriture

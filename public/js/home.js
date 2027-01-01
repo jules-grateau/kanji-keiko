@@ -93,6 +93,7 @@ function initHome() {
     introDays = {};
     confusions = {};
     saveConfusions();
+    clearReading();
     saveProgress();
     saveIntro();
     renderHome();

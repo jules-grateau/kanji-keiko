@@ -754,6 +754,101 @@ test("navigateur", { skip }, async t => {
     assert.deepEqual(page.errors, []);
   });
 
+  await t.test("lire : extrait selon les mots WaniKani, furigana des inconnus, niveau, lu, livre entier, hors ligne", async () => {
+    await fresh();
+    const click = id => page.ev(`document.getElementById("${id}").click()`);
+    const shown = id => page.waitFor(`document.getElementById("${id}")`, id);
+    const body = () => page.ev(text("readBody"));
+    const listed = () => page.waitFor("document.querySelector('#readList .sim-row')", "liste", 15000);
+    await page.ev("clearReading(); localStorage.removeItem('kanji-reading-prefs-v1')");
+
+    // Sans mot connu : on le dit, et on peut quand même ouvrir un livre.
+    await page.ev("wk = null");
+    await click("openRead");
+    await shown("readFind");
+    assert.match(await body(), /Aucun mot connu/);
+    assert.equal(await page.ev("document.getElementById('readFind').disabled"), true);
+    await listed();
+    await page.ev("document.querySelector('#readList .sim-row').click()");
+    await page.waitFor("readView", "livre");
+
+    // Tous les mots de ごん狐 sauf un sur dix sont en cours (Apprentice).
+    await page.ev(`(async () => {
+      const { words } = await (await fetch("data/texts/a628.json")).json();
+      wk = { key: settings.wk, subjects: {}, stages: {} };
+      words.forEach(([c, rd], i) => { if (i % 10 === 9) return; wk.subjects[i] = { t: "v", c, rd }; wk.stages[i] = 1; });
+    })()`);
+    await click("readBack");
+    await listed();
+    await page.screenshot(path.join(SHOTS, "lire-accueil.png"));
+    await click("readFind");
+    await shown("readOther");
+    assert.ok(parseInt(await page.ev(text("readTitle")), 10) >= 85, await page.ev(text("readTitle")));
+    assert.equal(await page.ev(`[...document.querySelectorAll(".rw")].filter(e => e.dataset.id && !!e.querySelector("rt") === !!readStage[e.dataset.id]).length`), 0, "furigana : seulement les mots pas connus");
+    assert.doesNotMatch(await page.ev("document.querySelector('.read-text').textContent"), /[{}|]/);
+    assert.match(await page.ev(text("readLevel")), /N5 \d+ %[\s\S]*Apprenti \d+ %/);
+
+    // Lu : synchronisé, plus proposé ; un second appui annule.
+    await click("readDoneBtn");
+    assert.match(await page.ev(text("readDoneBtn")), /annuler/);
+    const unit = await page.ev("readKeys(readView)[0]");
+    await page.waitFor(`syncOk && readDone[${JSON.stringify(unit)}][0] === 1`, "synchro");
+    const again = await page.ev(`(async () => { await push(); const out = []; for (let i = 0; i < 25; i++) { const { found } = await askTexts("pick", { min: 0, len: 1, src: "", seen: [] }); out.push(found.work.id + ":" + found.from); } return out; })()`);
+    assert.ok(!again.includes(unit), "déjà lu, mais reproposé");
+    await click("readDoneBtn");
+    assert.equal(await page.ev(`readDone[${JSON.stringify(unit)}][0]`), 0);
+
+    // Filtre par niveau, recherche.
+    await click("readBack");
+    await listed();
+    await page.ev(`document.querySelector('[data-level="1"]').click()`);
+    await page.waitFor(`[...document.querySelectorAll("#readList .jlpt-tag")].length && [...document.querySelectorAll("#readList .jlpt-tag")].every(e => e.textContent === "N1")`, "niveau N1");
+    await page.ev(`document.querySelector('[data-level=""]').click()`);
+    await page.ev("document.getElementById('readSearch').value = 'ごん狐'; renderReadList()");
+    await page.waitFor("document.querySelectorAll('#readList .sim-row').length === 1", "recherche");
+
+    // ごん狐 en entier : mot marqué, page suivante, reprise, fini.
+    await page.ev("document.querySelector('#readList .sim-row').click()");
+    await shown("readNext");
+    await page.send("Emulation.setDeviceMetricsOverride", { width: 375, height: 760, deviceScaleFactor: 2, mobile: true });
+    const word = await page.ev(`(() => { const e = document.querySelector(".rw.new"); e.click(); return readView.data.words[e.dataset.id][0]; })()`);
+    await sleep(100);
+    await page.screenshot(path.join(SHOTS, "lire-livre.png"));
+    assert.ok(await page.ev("document.documentElement.scrollWidth") <= 375, "rien ne dépasse en largeur");
+    await click("readMark");
+    assert.match(await page.ev(text("readLevel")), /≈ N3 Tout le livre[\s\S]*Marqué par toi/);
+    assert.equal(await page.ev(`[...document.querySelectorAll(".rw.new")].filter(e => readView.data.words[e.dataset.id][0] === ${JSON.stringify(word)}).length`), 0);
+    await click("readNext");
+    assert.match(await body(), /Page 2 \//);
+    await click("readBack");
+    await page.waitFor("!document.getElementById('readStarted').classList.contains('hide')", "Continuer");
+    await page.ev("document.querySelector('#readStarted .sim-row').click()");
+    await shown("readPrev");
+    assert.match(await body(), /Page 2 \//);
+    await page.ev("openText(readView.work, { from: readView.work.n - 2, to: readView.work.n, book: true })");
+    await click("readDoneBtn");
+    assert.deepEqual(await page.ev("[readDone.a628[0], bookmarks.a628[0]]"), [1, 0]);
+    await click("readBack");
+    await page.ev(`document.querySelector('[data-done="yes"]').click()`);
+    await page.ev("push().then(() => renderReadList())");
+    await page.waitFor("document.querySelectorAll('#readList .sim-row').length === 1 && document.querySelector('#readList .read-ok')", "filtre « Lus »");
+
+    // Hors ligne : des textes sont pris d'avance ; sans serveur, on cherche et on lit parmi eux.
+    await click("readPack");
+    await page.waitFor("/textes? sur cet appareil/.test(document.getElementById('readPackNote').textContent) && Object.keys(offlineTexts).length >= 8", "lot hors ligne", 15000);
+    await page.screenshot(path.join(SHOTS, "lire-hors-ligne.png"));
+    await page.ev("window.realFetch = fetch; window.fetch = () => Promise.reject(new TypeError('hors ligne')); readSeen.clear(); readPrefs.min = 80; readPrefs.done = ''");
+    await click("readFind");
+    await shown("readOther");
+    assert.match(await body(), /Hors ligne : extrait choisi/);
+    await click("readBack");
+    await page.waitFor("/seulement les textes de cet appareil/.test(document.getElementById('readList').textContent)", "liste hors ligne");
+    await page.ev("window.fetch = window.realFetch");
+    await click("readBack");
+    await page.send("Emulation.clearDeviceMetricsOverride");
+    await page.ev("clearReading(); localStorage.removeItem('kanji-reading-prefs-v1'); localStorage.removeItem('kanji-offline-texts-v1')");
+  });
+
   await t.test("kana : tableau entier, un raté revient dans la séance, au hasard, rien d'enregistré", async () => {
     const off = await startServer({ fakeUrl: fake.url });
     const click = id => page.ev(`document.getElementById("${id}").click()`);

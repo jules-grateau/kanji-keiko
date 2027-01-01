@@ -9,6 +9,8 @@
 //   GET  /api/me       → utilisateur connecté (401 sinon)
 //   GET  /api/state    → progression de l'utilisateur connecté
 //   PUT  /api/state    → fusionne la progression envoyée, renvoie le résultat
+//   POST /api/texts   → « Lire » : extrait, liste ou lot hors ligne, selon les mots connus (voir src/texts.js)
+//   GET  /data/texts/<id>.json → un texte de « Lire » (connecté seulement)
 //   GET    /api/key    → la clé API existe-t-elle ? { key: { created, used } | null }
 //   POST   /api/key    → crée une clé API (remplace l'ancienne) : { secret } en clair, une seule fois
 //   DELETE /api/key    → supprime la clé API
@@ -20,16 +22,21 @@
 //   GET  /api/v1/progress → progression en lecture seule : srs, intro, days, notes,
 //                           settings (sans la clé WaniKani), t
 const http = require("http");
-const { PORT, HOST, GOOGLE_CLIENT_ID } = require("./src/config");
+const { PORT, HOST, GOOGLE_CLIENT_ID, TEXTS_URL, TEXTS_DIR } = require("./src/config");
 const { verifyIdToken } = require("./src/google");
 const session = require("./src/session");
 const store = require("./src/store");
 const apikeys = require("./src/apikeys");
 const { send, readJson, serveStatic } = require("./src/http");
 const { createWanikani } = require("./src/wanikani");
+const { createTexts } = require("./src/texts");
 
 // Reviews WaniKani : avec la clé de Réglages → WaniKani, gardée dans les réglages du compte.
 const wanikani = createWanikani({ keyOf: user => (store.getState(user.id).settings || {}).wk || "" });
+
+// « Lire » : ce qui est lu vient de la progression du compte.
+const texts = createTexts({ url: TEXTS_URL, dir: TEXTS_DIR, readsOf: user => store.getState(user.id).reads });
+texts.load();
 
 // Routes qui ne demandent pas d'être connecté. Renvoie true si la requête a été prise en charge.
 function handlePublicApi(req, res, url) {
@@ -100,6 +107,11 @@ function handlePrivateApi(req, res, url, user) {
     return send(res, 405, { error: "méthode non permise" });
   }
 
+  if (url === "/api/texts") {
+    if (req.method !== "POST") return send(res, 405, { error: "méthode non permise" });
+    return readJson(req, res, body => texts.search(user, body, send, res));
+  }
+
   if (url === "/api/key") {
     if (req.method === "GET") return send(res, 200, { key: apikeys.info(user.id) });
     if (req.method === "POST") {
@@ -121,6 +133,9 @@ http.createServer((req, res) => {
     if (!user) return send(res, 401, { error: "non connecté" });
     return handlePrivateApi(req, res, url, user);
   }
+
+  const text = req.method === "GET" && url.match(/^\/data\/texts\/([asw]\d{1,10})\.json$/);
+  if (text) return session.currentUser(req) ? texts.sendText(text[1], send, res) : send(res, 401, { error: "non connecté" });
 
   if (req.method === "GET" && serveStatic(url, res)) return;
   send(res, 404, "introuvable", "text/plain");

@@ -110,6 +110,11 @@
     <div class="today-head"><h3><span class="jp" aria-hidden="true">待 持</span> Kanji similaires</h3></div>
     <div class="row"><span class="note">Compare ceux que tu confonds, et apprends à les distinguer.</span><button class="ghost" id="openSimilar">Comparer</button></div>
   </div>
+  <!-- Vrais textes, selon les mots connus (js/reading.js) -->
+  <div class="panel home-read">
+    <div class="today-head"><h3><span class="jp" aria-hidden="true">読</span> Lire</h3></div>
+    <div class="row"><span class="note">De vrais textes, choisis selon les mots que tu connais.</span><button class="ghost" id="openRead">Lire un texte</button></div>
+  </div>
   <!-- Accès à l'écran « Tous les kanji » -->
   <div class="panel home-cat">
     <h3>Tous les kanji</h3>
@@ -265,6 +270,13 @@
 <section id="similarScreen" class="hide">
   <div class="top"><button class="link" id="similarBack">← Retour</button><span id="similarTitle"></span><span></span></div>
   <div id="similarBody"></div>
+</section>
+
+<!-- Lire : choix d'un texte et lecture, remplis par js/reading.js -->
+<section id="readScreen" class="hide">
+  <div class="top"><button class="link" id="readBack">← Retour</button><span id="readTitle"></span><span></span></div>
+  <div id="readBody"></div>
+  <div id="readWord" class="hide" role="status"></div>
 </section>
 
 <section id="session" class="hide">
@@ -553,6 +565,8 @@
 <script src="js/session.js"></script>
 <script src="js/kana.js"></script>
 <script src="js/similar.js"></script>
+<script src="js/known-words.js"></script>
+<script src="js/reading.js"></script>
 <script src="js/tablet.js"></script>
 <script src="js/main.js"></script>
 </body>

@@ -26,6 +26,18 @@ test("sans clé WaniKani dans les réglages : seule la fonctionnalité est désa
   } finally { await srv.stop(); }
 });
 
+test("mots connus : par mot, le plus récent gagne ; le reste est refusé ; réinitialisation", async () => {
+  const srv = await startServer({ fakeUrl: fake.url });
+  const put = async body => (await (await fetch(srv.url + "api/state", { method: "PUT", headers: { "Content-Type": "application/json", Cookie: "kk_session=" + sessionCookie() },
+    body: JSON.stringify(body) })).json()).words;
+  try {
+    assert.deepEqual(await put({ words: { "狐": [1, 100], "村": [2, 1], "山": "x", "": [1, 1], ["あ".repeat(31)]: [1, 1], constructor: [1, 5] } }), { "狐": [1, 100], constructor: [1, 5] });
+    assert.deepEqual(await put({ words: { "狐": [0, 50] } }), { "狐": [1, 100], constructor: [1, 5] }, "plus ancien : ignoré");
+    assert.equal((await put({ words: { "狐": [0, 200] } }))["狐"][0], 0);
+    assert.deepEqual(await put({ reset: true }), {});
+  } finally { await srv.stop(); }
+});
+
 test("confusions : par paire, la plus récente gagne ; le reste est refusé ; réinitialisation", async () => {
   const srv = await startServer({ fakeUrl: fake.url });
   const put = async body => (await (await fetch(srv.url + "api/state", { method: "PUT", headers: { Cookie: "kk_session=" + sessionCookie(), "Content-Type": "application/json" },
