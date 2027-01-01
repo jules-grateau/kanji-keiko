@@ -8,6 +8,7 @@ initAccount();
 initPad();
 initSession();
 initKana();
+initSimilar();
 initTablet();
 initWanikani();
 initApiKey();

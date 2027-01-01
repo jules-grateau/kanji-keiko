@@ -5,6 +5,7 @@
 //   notes: { kanji: texte },
 //   days:  ["AAAA-MM-JJ", …]   jours d’entraînement, pour la série (voir public/js/streak.js)
 //   intro: { "AAAA-MM-JJ": [kanji, …] }   kanji découverts chaque jour, pour l'objectif (public/js/goal.js)
+//   conf:  { "待持": [nombre, date] }   paires de kanji confondus (public/js/similar.js) ; par paire, la date la plus récente gagne
 //   settings: { skip: [niveaux exclus], goal, hard, wk: clé API WaniKani ou "", t }   réglages du compte ; t = date du changement, le plus récent gagne
 //   t:     dernière mise à jour
 // }
@@ -19,6 +20,7 @@ const MAX_DAYS = 5000;         // ~13 ans d'entraînement quotidien
 const DAY_FORMAT = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_INTRO_DAYS = 14;     // seul « aujourd'hui » sert à l'objectif
 const MAX_INTRO_PER_DAY = 500;
+const MAX_CONFUSIONS = 3000;
 
 fs.mkdirSync(USERS_DIR, { recursive: true });
 
@@ -32,7 +34,7 @@ function fileOf(userId) {
 
 function getState(userId) {
   if (cache.has(userId)) return cache.get(userId);
-  let state = { srs: {}, notes: {}, days: [], intro: {}, settings: null, t: 0 };
+  let state = { srs: {}, notes: {}, days: [], intro: {}, conf: {}, settings: null, t: 0 };
   try {
     state = Object.assign(state, JSON.parse(fs.readFileSync(fileOf(userId), "utf8")));
   } catch (e) {
@@ -51,6 +53,10 @@ function save(userId, state) {
 
 const isValidEntry = e => Array.isArray(e) && e.length === 4 && e.every(Number.isFinite);
 
+// Paire de deux kanji différents, nombre de confusions et date.
+const isValidConfusion = (pair, e) => [...pair].length === 2 && pair.length <= MAX_KEY_LENGTH && Array.isArray(e) && e.length === 2
+  && Number.isInteger(e[0]) && e[0] >= 0 && e[0] <= 1e6 && Number.isFinite(e[1]);
+
 const isValidSettings = s => !!s && typeof s === "object"
   && Array.isArray(s.skip) && s.skip.length <= 5 && s.skip.every(n => Number.isInteger(n) && n >= 1 && n <= 5)
   && Number.isInteger(s.goal) && s.goal >= 1 && s.goal <= 100
@@ -68,7 +74,7 @@ function isNewer(incoming, current) {
 // Fusionne l'état envoyé par un appareil dans celui de l'utilisateur, puis sauvegarde.
 function merge(userId, incoming) {
   const state = getState(userId);
-  if (incoming.reset) { state.srs = {}; state.intro = {}; }
+  if (incoming.reset) { state.srs = {}; state.intro = {}; state.conf = {}; }
 
   const advanced = new Set();   // kanji pour lesquels cet appareil apporte du nouveau (voir « Kanji découverts »)
   for (const k of Object.keys(incoming.srs || {})) {
@@ -109,6 +115,12 @@ function merge(userId, incoming) {
       state.intro[d] = [...new Set([...(state.intro[d] || []), ...valid])].slice(0, MAX_INTRO_PER_DAY);
     }
     for (const d of Object.keys(state.intro).sort().slice(0, -MAX_INTRO_DAYS)) delete state.intro[d];
+  }
+
+  for (const pair of Object.keys(incoming.conf || {})) {
+    const e = incoming.conf[pair], current = state.conf[pair];
+    if (!isValidConfusion(pair, e) || (!current && Object.keys(state.conf).length >= MAX_CONFUSIONS)) continue;
+    if (!current || e[1] > current[1]) state.conf[pair] = e;
   }
 
   // Réglages : on garde les plus récents.

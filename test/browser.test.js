@@ -615,6 +615,79 @@ test("navigateur", { skip }, async t => {
     } finally { await off.stop(); }
   });
 
+  await t.test("kanji similaires : confusion après un raté, dans une review, côte à côte, quiz", async () => {
+    await fresh();
+    const click = id => page.ev(`document.getElementById("${id}").click()`);
+    const body = () => page.ev(text("similarBody"));
+    await page.ev("localStorage.removeItem('kanji-confusions-v1')");
+    await click("openSimilar");
+    assert.match(await body(), /Rien pour l’instant/);
+    await click("similarBack");
+
+    // Toutes les questions de tous les groupes : la bonne réponse est proposée, et elle n'est pas écrite dans la question.
+    const bad = await page.ev(`KANJI.map(r => r[0]).filter(c => similarOf(c).length).flatMap(c => similarQuestions({ chars: [c, ...similarOf(c)].slice(0, GROUP_MAX) }))
+      .filter(q => !q.chars.includes(q.answer) || q.chars.length < 2 || q.chars.some(c => q.text.includes(c))).length`);
+    assert.equal(bad, 0);
+
+    // Écriture : 待 raté, confondu avec 持 ; toucher deux fois annule.
+    await page.ev("progress = { '待': [1, 0, 1, 0], '持': [1, 4e12, 1, 0], '土': [1, 4e12, 1, 3], '士': [1, 4e12, 1, 0] }; saveProgress(); startSession('review'); reveal(); judge(false)");
+    const chip = `[...document.querySelectorAll("#verdict .sim-ask button")].find(b => b.textContent === "持")`;
+    await page.screenshot(path.join(SHOTS, "sim-rate.png"));
+    await page.ev(chip + ".click()");
+    assert.equal(await page.ev("confusions['待持'.split('').sort().join('')][0]"), 1);
+    await page.ev(chip + ".click()");
+    assert.equal(await page.ev("confusedGroups().length"), 0);
+    await page.ev(chip + ".click()");
+    await page.ev("next()");
+    assert.equal(await page.ev(text("verdict")), "");
+    await click("quit");
+    await click("again");
+
+    await click("openSimilar");
+    assert.match(await body(), /待 持 侍|持 待 侍/);
+    assert.match(await body(), /土 士/);
+    await page.screenshot(path.join(SHOTS, "sim-liste.png"));
+    await page.ev(`document.querySelector(".sim-row").click()`);
+    assert.deepEqual((await page.ev(`[...document.querySelectorAll(".sim-part.diff b")].map(b => b.textContent)`)).sort(), ["人", "彳", "手"].sort());
+    await page.send("Emulation.setDeviceMetricsOverride", { width: 375, height: 760, deviceScaleFactor: 2, mobile: true });
+    await click("simTrace");
+    await page.drag(".sim-square", 20, 20);
+    assert.equal(await page.ev(`document.querySelectorAll(".sim-square polyline").length`), 1);
+    await sleep(100);
+    await page.screenshot(path.join(SHOTS, "sim-cote.png"));
+    assert.ok(await page.ev("document.documentElement.scrollWidth") <= 375, "rien ne dépasse en largeur");
+
+    // Quiz : une erreur compte comme confusion et la question revient.
+    await click("simTest");
+    const total = await page.ev("similarQuiz.total"), before = await page.ev("JSON.stringify(progress)");
+    assert.ok(total >= 4, "questions : " + total);
+    await page.ev("answerSimilar(similarQuiz.current.chars.find(c => c !== similarQuiz.current.answer))");
+    await page.screenshot(path.join(SHOTS, "sim-quiz.png"));
+    assert.ok(await page.ev("Object.values(confusions).reduce((n, c) => n + c[0], 0)") === 2);
+    await page.key("Enter");
+    for (let i = 0; i < 20 && await page.ev("!!similarQuiz"); i++) {
+      await page.ev("answerSimilar(similarQuiz.current.answer)");
+      await sleep(650);
+    }
+    assert.match(await body(), new RegExp((total - 1) + " / " + total));
+    assert.equal(await page.ev("JSON.stringify(progress)"), before, "le quiz ne touche pas aux révisions");
+    await page.send("Emulation.clearDeviceMetricsOverride");
+
+    // « Je ne confonds plus » : retiré, et le serveur l'a aussi.
+    await click("simDone");
+    await page.ev("Object.keys(confusions).forEach(k => countConfusion(...k, null)); showSimilarList(); push()");
+    assert.match(await body(), /Rien pour l’instant/);
+    await click("similarBack");
+
+    // Review WaniKani : 日 pris pour 口 (kanji proches), la confusion est retenue.
+    await startSession({ size: 4 });
+    let once = false;
+    await play(f => f.chars === "日" && f.k === "m" && !once ? (once = true, "mouth") : null);
+    await page.waitFor("(confusions['口日'] || [0])[0] === 1", "confusion de la review retenue");
+    await page.ev("push()");
+    assert.deepEqual(page.errors, []);
+  });
+
   await t.test("kana : tableau entier, un raté revient dans la séance, au hasard, rien d'enregistré", async () => {
     const off = await startServer({ fakeUrl: fake.url });
     const click = id => page.ev(`document.getElementById("${id}").click()`);

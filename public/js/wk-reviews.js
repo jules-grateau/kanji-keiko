@@ -1201,6 +1201,12 @@ function kin(t) {
     return { c, h, s: (h ? 100 : 0) + (sim ? 10 : 0) + (twin ? 3 : 0) + (like ? 5 : 0) + sh, on: h || like };
   }).filter(x => x.on).sort((x, y) => y.s - x.s).slice(0, 4);
 }
+// Kanji pris pour un kanji proche (la réponse tapée est la sienne) : retenu pour l'écran « Kanji similaires » (js/similar.js).
+function countKanjiConfusions(tiles) {
+  tiles.filter(t => t.it.type === "kanji").forEach(t => kin(t).forEach(({ c, h }) => {
+    if (h && c.type === "kanji" && (t.it.sim.includes(c.id) || c.parts.some(p => t.it.parts.includes(p)))) countConfusion(t.it.chars, c.chars);
+  }));
+}
 const read = i => i.readings.filter(x => x.ok).map(x => x.r).join("、");
 function recap(bad, ready) {
   $("wkrRecap").replaceChildren(...(bad.length ? [el("h3", "", "Tes erreurs")] : []), ...bad.map(t => {
@@ -1429,7 +1435,7 @@ function end() {
   if (miss.length && !S.demo) {
     const log = S.log, w = el("p", "note", "Recherche des kanji proches…");
     $("wkrRecap").append(w);
-    widen(miss.map(t => t.it)).then(() => { if (log === S.log) recap(miss, true); }).catch(() => { w.textContent = "Les kanji proches n'ont pas pu être chargés."; });
+    widen(miss.map(t => t.it)).then(() => { if (log !== S.log) return; recap(miss, true); countKanjiConfusions(miss); }).catch(() => { w.textContent = "Les kanji proches n'ont pas pu être chargés."; });
   }
   $("wkrNext").textContent = S.lesson ? "Leçons suivantes" : "Continuer";
   setHidden("wkrNext", !left);
