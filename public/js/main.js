@@ -13,6 +13,7 @@ initTablet();
 initWanikani();
 initApiKey();
 initWkReviews();
+initWriting();
 renderHome();
 initSync();
 
